@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.30.0
+
+- **Structured lesson sections.** The lesson editor now has a "Lesson sections" box with **Lecture Summary** and **Homework** rich-text fields plus a repeatable **Supplemental Information/Links** list (label + URL per row). Each renders on the lesson page under its own H2 — Summary and Homework as formatted text, Supplemental as a bulleted list of links — and any section left empty simply doesn't appear. The headings show up in the "On this page" sidebar automatically. (BUGS.md #5)
+- **Per-cohort "Deadlines and Details."** A new box on the lesson editor gives each cohort year its own rich-text field for year-specific notes like critique due dates. Fill in only the cohort that should see it; it appears near the bottom of the lesson under a "Deadlines and Details" heading, and blank cohorts show nothing. The lesson body stays shared across years, so a date entered for one cohort never affects another. (BUGS.md #6)
+- **Podcast episodes now carry the module + lecture number.** Episode titles read "Drafting #6: Preparing for Drafting" instead of just "Preparing for Drafting" (live-session episodes keep their "— Live Session" suffix). (BUGS.md #4)
+- **No more raw email in the classroom greeting.** An account with no first name (e.g. the admin) now sees a plain "Welcome" instead of "Welcome, name@example.com." Students with a first name are unchanged. (BUGS.md #3)
+
 ## 0.29.1
 
 - Fixed the cohort welcome/mission text rendering bold and running off the page. It now wraps normally in regular-weight italic. (The nav's short "Welcome, {name}" label shares the same class and was leaking its bold, non-wrapping style onto the mission.)

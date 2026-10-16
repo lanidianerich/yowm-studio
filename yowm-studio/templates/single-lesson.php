@@ -37,6 +37,14 @@ $transcript    = (string) $lecture_version['transcript'];
 $session_media = YOWM_Studio::lesson_session_media( $lesson->ID, $cohort->ID );
 $session_video = $session_media['video'];
 $session_audio = $session_media['audio'];
+
+$lecture_summary = (string) get_post_meta( $lesson->ID, YOWM_Studio::META_LECTURE_SUMMARY, true );
+$homework        = (string) get_post_meta( $lesson->ID, YOWM_Studio::META_HOMEWORK, true );
+$supplemental    = get_post_meta( $lesson->ID, YOWM_Studio::META_SUPPLEMENTAL, true );
+$supplemental    = is_array( $supplemental ) ? $supplemental : array();
+$deadlines_all   = get_post_meta( $lesson->ID, YOWM_Studio::META_DEADLINES, true );
+$deadlines_all   = is_array( $deadlines_all ) ? $deadlines_all : array();
+$deadlines       = (string) ( $deadlines_all[ $cohort->ID ] ?? '' );
 ?>
 <main id="main" class="yowm-lesson-page">
 	<article>
@@ -65,7 +73,51 @@ $session_audio = $session_media['audio'];
 					</section>
 				<?php endif; ?>
 
+				<?php if ( $lecture_summary ) : ?>
+					<section class="lesson-section yowm-lecture-summary">
+						<h2>Lecture Summary</h2>
+						<?php echo wp_kses_post( wpautop( $lecture_summary ) ); ?>
+					</section>
+				<?php endif; ?>
+
+				<?php if ( $homework ) : ?>
+					<section class="lesson-section yowm-homework">
+						<h2>Homework</h2>
+						<?php echo wp_kses_post( wpautop( $homework ) ); ?>
+					</section>
+				<?php endif; ?>
+
+				<?php if ( $supplemental ) : ?>
+					<section class="lesson-section yowm-supplemental-section">
+						<h2>Supplemental Information/Links:</h2>
+						<ul>
+							<?php foreach ( $supplemental as $link ) :
+								$ltext = (string) ( $link['text'] ?? '' );
+								$lurl  = (string) ( $link['url'] ?? '' );
+								if ( '' === $ltext && '' === $lurl ) {
+									continue;
+								}
+								?>
+								<li>
+									<?php if ( $lurl ) : ?>
+										<a href="<?php echo esc_url( $lurl ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html( $ltext ?: $lurl ); ?></a>
+									<?php else : ?>
+										<?php echo esc_html( $ltext ); ?>
+									<?php endif; ?>
+								</li>
+							<?php endforeach; ?>
+						</ul>
+					</section>
+				<?php endif; ?>
+
 				<?php echo apply_filters( 'the_content', $lesson->post_content ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+
+				<?php if ( $deadlines ) : ?>
+					<section class="lesson-section yowm-deadlines">
+						<h2>Deadlines and Details</h2>
+						<?php echo wp_kses_post( wpautop( $deadlines ) ); ?>
+					</section>
+				<?php endif; ?>
 
 				<?php if ( $transcript ) : ?>
 					<section class="lesson-section yowm-transcript">

@@ -3,7 +3,7 @@
  * Plugin Name: YOWM Classroom
  * Plugin URI:  https://lanidianerich.com/
  * Description: Cohorts, modules, lessons, resources, and private classroom pages for the Year of Writing Magically.
- * Version:     0.29.1
+ * Version:     0.30.0
  * Author:      Lani Diane Rich
  * Author URI:  https://lanidianerich.com/
  * Text Domain: yowm-studio
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'YOWM_STUDIO_VERSION', '0.29.1' );
+define( 'YOWM_STUDIO_VERSION', '0.30.0' );
 define( 'YOWM_STUDIO_FILE', __FILE__ );
 define( 'YOWM_STUDIO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'YOWM_STUDIO_URL', plugin_dir_url( __FILE__ ) );
@@ -42,6 +42,10 @@ final class YOWM_Studio {
 	const META_LECTURE_RELEASES = '_yowm_lecture_release_by_cohort';
 	const META_LECTURE_VERSIONS = '_yowm_lecture_versions';
 	const META_LECTURE_ASSIGNMENTS = '_yowm_lecture_version_assignments';
+	const META_LECTURE_SUMMARY  = '_yowm_lecture_summary';
+	const META_HOMEWORK         = '_yowm_homework';
+	const META_SUPPLEMENTAL      = '_yowm_supplemental_links';
+	const META_DEADLINES        = '_yowm_deadlines_by_cohort';
 	const META_COHORT_YEAR     = '_yowm_cohort_year';
 	const META_START_DATE      = '_yowm_start_date';
 	const META_END_DATE        = '_yowm_end_date';
@@ -937,6 +941,15 @@ final class YOWM_Studio {
 
 		if ( ! $title ) {
 			$title = self::lesson_display_title( $lesson->ID );
+		}
+
+		// Prefix the module + lecture number, e.g. "Drafting #6: Preparing for
+		// Drafting". Falls back to the bare title when the number is missing.
+		$number = trim( (string) get_post_meta( $lesson->ID, self::META_NUMBER, true ) );
+		if ( '' !== $number ) {
+			$module = trim( self::lesson_module_name( $lesson->ID ) );
+			$prefix = $module ? $module . ' #' . $number : '#' . $number;
+			$title  = $prefix . ': ' . $title;
 		}
 
 		return 'session' === $kind
@@ -2227,7 +2240,9 @@ final class YOWM_Studio {
 	public static function meta_boxes(): void {
 		add_meta_box( 'yowm-cohort-details', 'Cohort details', array( __CLASS__, 'cohort_box' ), self::COHORT, 'normal', 'high' );
 		add_meta_box( 'yowm-lesson-details', 'Lesson details', array( __CLASS__, 'lesson_box' ), self::LESSON, 'normal', 'high' );
+		add_meta_box( 'yowm-lesson-sections', 'Lesson sections', array( __CLASS__, 'lesson_sections_box' ), self::LESSON, 'normal', 'high' );
 		add_meta_box( 'yowm-lesson-media', 'Lesson recordings', array( __CLASS__, 'lesson_media_box' ), self::LESSON, 'normal', 'default' );
+		add_meta_box( 'yowm-lesson-deadlines', 'Deadlines and Details (cohort-specific)', array( __CLASS__, 'lesson_deadlines_box' ), self::LESSON, 'normal', 'default' );
 		add_meta_box( 'yowm-resource-details', 'Resource details', array( __CLASS__, 'resource_box' ), self::RESOURCE, 'normal', 'high' );
 	}
 
@@ -2362,6 +2377,101 @@ final class YOWM_Studio {
 			<strong>Reusable lesson:</strong> the Gutenberg post and post audio remain the same from year to year. Live-session video and audio are stored separately for each cohort.
 		</div>
 		<?php
+	}
+
+	public static function lesson_sections_box( WP_Post $post ): void {
+		$summary  = (string) get_post_meta( $post->ID, self::META_LECTURE_SUMMARY, true );
+		$homework = (string) get_post_meta( $post->ID, self::META_HOMEWORK, true );
+		$links    = get_post_meta( $post->ID, self::META_SUPPLEMENTAL, true );
+		$links    = is_array( $links ) ? $links : array();
+
+		echo '<p class="description">These sections appear on the lesson page in order, each hidden when left empty. They are the same for every cohort — use the "Deadlines and Details" box for year-specific notes.</p>';
+
+		echo '<div class="yowm-section-field"><p><strong>Lecture Summary</strong></p>';
+		wp_editor( $summary, 'yowm_lecture_summary', array(
+			'textarea_name' => 'yowm_lecture_summary',
+			'teeny'         => true,
+			'media_buttons' => false,
+			'textarea_rows' => 6,
+		) );
+		echo '</div>';
+
+		echo '<div class="yowm-section-field"><p><strong>Homework</strong></p>';
+		wp_editor( $homework, 'yowm_homework', array(
+			'textarea_name' => 'yowm_homework',
+			'teeny'         => true,
+			'media_buttons' => false,
+			'textarea_rows' => 6,
+		) );
+		echo '<p class="description">Use the bulleted-list button for a list of tasks.</p></div>';
+
+		echo '<div class="yowm-supplemental"><p><strong>Supplemental Information/Links:</strong></p>';
+		echo '<p class="description">Each row becomes a bulleted link on the lesson page. Blank rows are skipped.</p>';
+		echo '<div data-yowm-link-list>';
+		if ( $links ) {
+			foreach ( $links as $i => $link ) {
+				self::supplemental_link_row( (string) $i, (array) $link );
+			}
+		} else {
+			self::supplemental_link_row( '0', array( 'text' => '', 'url' => '' ) );
+		}
+		echo '</div>';
+		echo '<p><button type="button" class="button button-secondary" data-yowm-add-link>Add link</button></p>';
+		echo '<template data-yowm-link-template>';
+		self::supplemental_link_row( '__LINK_ID__', array( 'text' => '', 'url' => '' ) );
+		echo '</template></div>';
+	}
+
+	private static function supplemental_link_row( string $id, array $link ): void {
+		$text = (string) ( $link['text'] ?? '' );
+		$url  = (string) ( $link['url'] ?? '' );
+		echo '<div class="yowm-link-row" data-yowm-link-row>';
+		echo '<input type="text" name="yowm_supplemental_links[' . esc_attr( $id ) . '][text]" value="' . esc_attr( $text ) . '" placeholder="Link label">';
+		echo '<input type="url" name="yowm_supplemental_links[' . esc_attr( $id ) . '][url]" value="' . esc_attr( $url ) . '" placeholder="https://…">';
+		echo '<button type="button" class="button-link yowm-remove-link" data-yowm-remove-link>Remove</button>';
+		echo '</div>';
+	}
+
+	public static function lesson_deadlines_box( WP_Post $post ): void {
+		$deadlines = get_post_meta( $post->ID, self::META_DEADLINES, true );
+		$deadlines = is_array( $deadlines ) ? $deadlines : array();
+		$cohorts   = get_posts(
+			array(
+				'post_type'      => self::COHORT,
+				'post_status'    => array( 'publish', 'draft', 'private' ),
+				'posts_per_page' => -1,
+				'orderby'        => 'title',
+				'order'          => 'DESC',
+			)
+		);
+
+		echo '<p class="description">Year-specific notes — critique due dates and the like. Each cohort has its own box; fill in only the cohort that should see it. Blank cohorts show nothing. Appears on the lesson page under a "Deadlines and Details" heading.</p>';
+
+		if ( ! $cohorts ) {
+			echo '<p class="description">No cohorts exist yet.</p>';
+			return;
+		}
+
+		foreach ( $cohorts as $cohort ) {
+			$value     = (string) ( $deadlines[ $cohort->ID ] ?? '' );
+			$editor_id = 'yowm_deadlines_' . $cohort->ID;
+			echo '<div class="yowm-section-field"><p><strong>' . esc_html( self::clean_title( $cohort->ID ) ) . '</strong></p>';
+			wp_editor( $value, $editor_id, array(
+				'textarea_name' => 'yowm_deadlines[' . $cohort->ID . ']',
+				'teeny'         => true,
+				'media_buttons' => false,
+				'textarea_rows' => 5,
+			) );
+			echo '</div>';
+		}
+	}
+
+	// Sanitize rich-text editor output, returning '' when it holds no real text
+	// so empty sections can be removed rather than stored as blank markup.
+	private static function clean_richtext( string $raw ): string {
+		$value = wp_kses_post( $raw );
+		$probe = str_replace( "\xc2\xa0", '', trim( wp_strip_all_tags( $value ) ) );
+		return '' === trim( $probe ) ? '' : $value;
 	}
 
 	public static function lesson_media_box( WP_Post $post ): void {
@@ -2793,6 +2903,57 @@ final class YOWM_Studio {
 			update_post_meta( $post_id, self::META_RELEASES, $releases );
 			update_post_meta( $post_id, self::META_LECTURE_RELEASES, $lecture_releases );
 			update_post_meta( $post_id, self::META_PODCAST_MEDIA, $podcast_media );
+
+			// Structured lesson sections (shared across cohorts): Lecture Summary
+			// and Homework are rich text; each is removed when it holds no text.
+			foreach ( array(
+				'yowm_lecture_summary' => self::META_LECTURE_SUMMARY,
+				'yowm_homework'        => self::META_HOMEWORK,
+			) as $input => $meta_key ) {
+				if ( isset( $_POST[ $input ] ) ) {
+					$value = self::clean_richtext( wp_unslash( $_POST[ $input ] ) );
+					if ( '' === $value ) {
+						delete_post_meta( $post_id, $meta_key );
+					} else {
+						update_post_meta( $post_id, $meta_key, $value );
+					}
+				}
+			}
+
+			// Supplemental Information/Links: repeatable {text,url} rows → bullets.
+			$raw_links = isset( $_POST['yowm_supplemental_links'] ) ? (array) wp_unslash( $_POST['yowm_supplemental_links'] ) : array();
+			$links = array();
+			foreach ( $raw_links as $row ) {
+				if ( ! is_array( $row ) ) continue;
+				$text = sanitize_text_field( (string) ( $row['text'] ?? '' ) );
+				$url  = esc_url_raw( (string) ( $row['url'] ?? '' ) );
+				if ( '' === $text && '' === $url ) continue;
+				$links[] = array( 'text' => $text, 'url' => $url );
+			}
+			if ( $links ) {
+				update_post_meta( $post_id, self::META_SUPPLEMENTAL, $links );
+			} else {
+				delete_post_meta( $post_id, self::META_SUPPLEMENTAL );
+			}
+
+			// Deadlines and Details: one rich-text box per cohort, keyed by cohort
+			// ID. Blank cohorts are dropped so nothing renders for them.
+			$raw_deadlines = isset( $_POST['yowm_deadlines'] ) ? (array) $_POST['yowm_deadlines'] : array();
+			$deadlines = array();
+			foreach ( $raw_deadlines as $cid => $html ) {
+				$cid = absint( $cid );
+				if ( ! $cid ) continue;
+				$value = self::clean_richtext( wp_unslash( (string) $html ) );
+				if ( '' !== $value ) {
+					$deadlines[ $cid ] = $value;
+				}
+			}
+			if ( $deadlines ) {
+				update_post_meta( $post_id, self::META_DEADLINES, $deadlines );
+			} else {
+				delete_post_meta( $post_id, self::META_DEADLINES );
+			}
+
 			clean_object_term_cache( $post_id, self::LESSON );
 		}
 

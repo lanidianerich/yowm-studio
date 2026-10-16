@@ -46,6 +46,27 @@
       return;
     }
 
+    const addLink = event.target.closest("[data-yowm-add-link]");
+    if (addLink) {
+      event.preventDefault();
+      const template = document.querySelector("[data-yowm-link-template]");
+      const list = document.querySelector("[data-yowm-link-list]");
+      if (!template || !list) return;
+      const id = `l${Date.now().toString(36)}`;
+      list.insertAdjacentHTML("beforeend", template.innerHTML.replaceAll("__LINK_ID__", id));
+      const input = list.lastElementChild ? list.lastElementChild.querySelector("input") : null;
+      if (input) input.focus();
+      return;
+    }
+
+    const removeLink = event.target.closest("[data-yowm-remove-link]");
+    if (removeLink) {
+      event.preventDefault();
+      const row = removeLink.closest("[data-yowm-link-row]");
+      if (row) row.remove();
+      return;
+    }
+
     const selectAllLecture = event.target.closest("[data-yowm-select-all-lecture-cohorts]");
     if (selectAllLecture) {
       event.preventDefault();

@@ -16,14 +16,19 @@ $yowm_nav_name = '';
 if ( $yowm_nav_user && $yowm_nav_user->exists() ) {
 	$yowm_nav_name = trim( (string) $yowm_nav_user->first_name );
 	if ( ! $yowm_nav_name ) {
-		$yowm_nav_name = trim( (string) $yowm_nav_user->display_name );
+		// Fall back to the display name only when it isn't an email address, so
+		// an account with no first name (e.g. an admin) never shows a raw email.
+		$yowm_nav_display = trim( (string) $yowm_nav_user->display_name );
+		if ( $yowm_nav_display && ! is_email( $yowm_nav_display ) ) {
+			$yowm_nav_name = $yowm_nav_display;
+		}
 	}
 }
 ?>
 <nav class="yowm-cohort-nav" aria-label="<?php echo esc_attr( $yowm_nav_year . ' classroom navigation' ); ?>">
 	<div class="wide-container yowm-cohort-nav-inner">
-		<?php if ( $yowm_nav_name ) : ?>
-			<span class="yowm-welcome">Welcome, <?php echo esc_html( $yowm_nav_name ); ?></span>
+		<?php if ( $yowm_nav_user && $yowm_nav_user->exists() ) : ?>
+			<span class="yowm-welcome"><?php echo $yowm_nav_name ? 'Welcome, ' . esc_html( $yowm_nav_name ) : 'Welcome'; ?></span>
 		<?php endif; ?>
 		<a href="<?php echo esc_url( home_url( '/' . $yowm_nav_year . '/' ) ); ?>"
 			<?php echo $yowm_nav_path === (string) $yowm_nav_year ? 'aria-current="page"' : ''; ?>>
