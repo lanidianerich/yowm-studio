@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.32.1
+
+- **Two critique Google Form fields per cohort:** split the submission link into separate **WYFP scene Google Form URL** and **Opening scene Google Form URL** fields on the Cohort screen, with separate buttons/links on the Schedule page.
+- **Fixed holiday watch date formatting:** replaced the stray date format tokens (`tham31, Mar 27`) with clean weekday dates (`Sat, Mar 27`).
+- **Consistent schedule lesson links:** lessons on the Schedule page now only become clickable once their actual release date has arrived (matching what students see, even when previewing as an admin).
+
 ## 0.32.0
 
 - **Auto-generated cohort schedule.** Added a new **Schedule (auto)** Class Info item type. One Schedule item set to *All cohorts* automatically generates each cohort's full annual schedule from the 2nd Saturday in March (with an optional per-cohort start-date override on the Cohort screen), including all five modules, Saturday-submission scene critique dates, and Google Form submission instructions.

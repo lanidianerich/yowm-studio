@@ -1078,6 +1078,11 @@
 .yowm-critique-card ul {
   margin-bottom: 0;
 }
+.yowm-form-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+}
 .yowm-form-pending {
   padding: .85rem 1rem;
   border-left: 4px solid var(--plum, #4a4063);

@@ -3,7 +3,7 @@
  * Plugin Name: YOWM Classroom
  * Plugin URI:  https://lanidianerich.com/
  * Description: Cohorts, modules, lessons, resources, and private classroom pages for the Year of Writing Magically.
- * Version:     0.32.0
+ * Version:     0.32.1
  * Author:      Lani Diane Rich
  * Author URI:  https://lanidianerich.com/
  * Text Domain: yowm-studio
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'YOWM_STUDIO_VERSION', '0.32.0' );
+define( 'YOWM_STUDIO_VERSION', '0.32.1' );
 define( 'YOWM_STUDIO_FILE', __FILE__ );
 define( 'YOWM_STUDIO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'YOWM_STUDIO_URL', plugin_dir_url( __FILE__ ) );
@@ -50,8 +50,9 @@ final class YOWM_Studio {
 	const META_COHORT_YEAR     = '_yowm_cohort_year';
 	const META_START_DATE      = '_yowm_start_date';
 	const META_END_DATE        = '_yowm_end_date';
-	const META_SCHEDULE_START  = '_yowm_schedule_start_date';
-	const META_SUBMISSION_FORM_URL = '_yowm_submission_form_url';
+	const META_SCHEDULE_START    = '_yowm_schedule_start_date';
+	const META_WYFP_FORM_URL     = '_yowm_wyfp_form_url';
+	const META_OPENING_FORM_URL  = '_yowm_opening_form_url';
 	const META_DISCORD_URL     = '_yowm_discord_url';
 	const META_QUICK_SHEET_URL = '_yowm_quick_sheet_url';
 	const META_ANNOUNCEMENT    = '_yowm_announcement';
@@ -2217,8 +2218,9 @@ final class YOWM_Studio {
 		self::field( 'date', 'yowm_end_date', 'End date', get_post_meta( $post->ID, self::META_END_DATE, true ) );
 		self::field( 'date', 'yowm_schedule_start_date', 'Auto-schedule start override (optional Saturday)', get_post_meta( $post->ID, self::META_SCHEDULE_START, true ) );
 		echo '<p class="description" style="margin-top:-8px">Leave blank to use the standard 2nd Saturday in March for this cohort\'s year. Set a date only if this year starts on a different Saturday.</p>';
-		self::field( 'url', 'yowm_submission_form_url', 'Scene critique Google Form URL', get_post_meta( $post->ID, self::META_SUBMISSION_FORM_URL, true ), 'https://docs.google.com/forms/…' );
-		echo '<p class="description" style="margin-top:-8px">Add Crystal\'s Google Form link here once it\'s ready. When blank, the schedule tells students submissions will be via Google Form and to check back for the link.</p>';
+		self::field( 'url', 'yowm_wyfp_form_url', 'WYFP scene Google Form URL', get_post_meta( $post->ID, self::META_WYFP_FORM_URL, true ), 'https://docs.google.com/forms/…' );
+		self::field( 'url', 'yowm_opening_form_url', 'Opening scene Google Form URL', get_post_meta( $post->ID, self::META_OPENING_FORM_URL, true ), 'https://docs.google.com/forms/…' );
+		echo '<p class="description" style="margin-top:-8px">Add Crystal\'s Google Form links here once they\'re ready. Whenever a link is blank, the schedule tells students submissions will be via Google Form and to check back for the link.</p>';
 		self::textarea( 'yowm_announcement', 'Current announcement', get_post_meta( $post->ID, self::META_ANNOUNCEMENT, true ) );
 		echo '<div class="yowm-note"><h3>Student access</h3>';
 		echo '<p>Classroom access is now managed with individual, invite-only student accounts.</p>';
@@ -2592,7 +2594,8 @@ final class YOWM_Studio {
 			'yowm_start_date'           => array( self::META_START_DATE, 'sanitize_text_field' ),
 			'yowm_end_date'             => array( self::META_END_DATE, 'sanitize_text_field' ),
 			'yowm_schedule_start_date'  => array( self::META_SCHEDULE_START, 'sanitize_text_field' ),
-			'yowm_submission_form_url'  => array( self::META_SUBMISSION_FORM_URL, 'esc_url_raw' ),
+			'yowm_wyfp_form_url'        => array( self::META_WYFP_FORM_URL, 'esc_url_raw' ),
+			'yowm_opening_form_url'     => array( self::META_OPENING_FORM_URL, 'esc_url_raw' ),
 			'yowm_announcement'         => array( self::META_ANNOUNCEMENT, 'sanitize_textarea_field' ),
 			'yowm_lesson_number'        => array( self::META_NUMBER, 'sanitize_text_field' ),
 		);

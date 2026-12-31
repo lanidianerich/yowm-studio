@@ -300,9 +300,9 @@ final class YOWM_Schedule {
 							$lecture_date = ( new DateTimeImmutable( '@' . $release_ts ) )->setTimezone( $tz );
 							$session_date = $lecture_date->modify( '+6 days' );
 						}
-						// Students get a clickable link once the lesson is released;
-						// admins/editors can also click through when proofing.
-						if ( YOWM_Studio::lesson_is_released( $assigned->ID, $cohort_id ) ) {
+						// Only link lessons whose release date has actually arrived (matching
+						// what students see, even when previewed by an admin).
+						if ( 0 === $release_ts || $release_ts <= $now ) {
 							$lesson_url = home_url( '/' . $year . '/' . $assigned->post_name . '/' );
 						}
 					} elseif ( $fallback instanceof WP_Post ) {
@@ -390,8 +390,9 @@ final class YOWM_Schedule {
 				'opening_dist'   => $opening_dist,
 				'opening_return' => $opening_return,
 				'opening_live'   => $nc_week2_sat,
-				'form_url'       => trim( (string) get_post_meta( $cohort_id, YOWM_Studio::META_SUBMISSION_FORM_URL, true ) ),
-				'coordinator'    => $coord_first,
+				'wyfp_form_url'    => trim( (string) get_post_meta( $cohort_id, YOWM_Studio::META_WYFP_FORM_URL, true ) ),
+				'opening_form_url' => trim( (string) get_post_meta( $cohort_id, YOWM_Studio::META_OPENING_FORM_URL, true ) ),
+				'coordinator'      => $coord_first,
 			),
 			'holiday_flags'    => $holiday_flags,
 		);
@@ -449,7 +450,7 @@ final class YOWM_Schedule {
 			echo '<p><strong>Holiday watch (' . esc_html( (string) count( $data['holiday_flags'] ) ) . ' live-session weekends):</strong></p>';
 			echo '<ul>';
 			foreach ( $data['holiday_flags'] as $flag ) {
-				echo '<li><strong>' . esc_html( $flag['session_date']->format( 'Sat, M j' ) ) . '</strong> (' . esc_html( $flag['module'] . ' — ' . $flag['title'] ) . ') — <strong>' . esc_html( $flag['holiday'] ) . '</strong> is ' . esc_html( $flag['proximity'] ) . '.</li>';
+				echo '<li><strong>' . esc_html( $flag['session_date']->format( 'D, M j' ) ) . '</strong> (' . esc_html( $flag['module'] . ' — ' . $flag['title'] ) . ') — <strong>' . esc_html( $flag['holiday'] ) . '</strong> is ' . esc_html( $flag['proximity'] ) . '.</li>';
 			}
 			echo '</ul></div>';
 		} else {
@@ -475,7 +476,7 @@ final class YOWM_Schedule {
 			echo '<p class="yowm-admin-banner-kicker">Admin note (not visible to students) — ' . esc_html( (string) $data['year'] ) . ' Holiday Watch</p>';
 			echo '<ul>';
 			foreach ( $data['holiday_flags'] as $flag ) {
-				echo '<li><strong>' . esc_html( $flag['session_date']->format( 'Sat, M j' ) ) . '</strong> (' . esc_html( $flag['module'] ) . ' — ' . esc_html( $flag['title'] ) . '): <strong>' . esc_html( $flag['holiday'] ) . '</strong> is ' . esc_html( $flag['proximity'] ) . '.</li>';
+				echo '<li><strong>' . esc_html( $flag['session_date']->format( 'D, M j' ) ) . '</strong> (' . esc_html( $flag['module'] ) . ' — ' . esc_html( $flag['title'] ) . '): <strong>' . esc_html( $flag['holiday'] ) . '</strong> is ' . esc_html( $flag['proximity'] ) . '.</li>';
 			}
 			echo '</ul></aside>';
 		}
@@ -545,7 +546,13 @@ final class YOWM_Schedule {
 		echo '<div class="yowm-critique-card">';
 		echo '<h3>What’s Your Favorite Part (WYFP) scene</h3>';
 		echo '<ul>';
-		echo '<li><strong>' . esc_html( $c['wyfp_due']->format( 'l, F j' ) ) . ':</strong> Scenes due via Google Form</li>';
+		echo '<li><strong>' . esc_html( $c['wyfp_due']->format( 'l, F j' ) ) . ':</strong> ';
+		if ( ! empty( $c['wyfp_form_url'] ) ) {
+			echo '<a href="' . esc_url( $c['wyfp_form_url'] ) . '" target="_blank" rel="noopener noreferrer">Scenes due via Google Form</a>';
+		} else {
+			echo 'Scenes due via Google Form';
+		}
+		echo '</li>';
 		echo '<li><strong>' . esc_html( $c['wyfp_dist']->format( 'l, F j' ) ) . ':</strong> ' . esc_html( $coord ) . ' distributes scenes to readers</li>';
 		echo '<li><strong>' . esc_html( $c['wyfp_return']->format( 'l, F j' ) ) . ':</strong> Readers return WYFP feedback to writers</li>';
 		echo '<li><strong>' . esc_html( $c['wyfp_live']->format( 'l, F j' ) ) . ':</strong> Live session discussion</li>';
@@ -554,7 +561,13 @@ final class YOWM_Schedule {
 		echo '<div class="yowm-critique-card">';
 		echo '<h3>Opening scene</h3>';
 		echo '<ul>';
-		echo '<li><strong>' . esc_html( $c['opening_due']->format( 'l, F j' ) ) . ':</strong> Scenes due via Google Form</li>';
+		echo '<li><strong>' . esc_html( $c['opening_due']->format( 'l, F j' ) ) . ':</strong> ';
+		if ( ! empty( $c['opening_form_url'] ) ) {
+			echo '<a href="' . esc_url( $c['opening_form_url'] ) . '" target="_blank" rel="noopener noreferrer">Scenes due via Google Form</a>';
+		} else {
+			echo 'Scenes due via Google Form';
+		}
+		echo '</li>';
 		echo '<li><strong>' . esc_html( $c['opening_dist']->format( 'l, F j' ) ) . ':</strong> ' . esc_html( $coord ) . ' distributes scenes to readers</li>';
 		echo '<li><strong>' . esc_html( $c['opening_return']->format( 'l, F j' ) ) . ':</strong> Readers return opening scene feedback to writers</li>';
 		echo '<li><strong>' . esc_html( $c['opening_live']->format( 'l, F j' ) ) . ':</strong> Live session discussion</li>';
@@ -562,10 +575,23 @@ final class YOWM_Schedule {
 		echo '</div>';
 
 		echo '<h3>How to submit</h3>';
-		if ( ! empty( $c['form_url'] ) ) {
-			echo '<p><a class="button" href="' . esc_url( $c['form_url'] ) . '" target="_blank" rel="noopener noreferrer">Submit your scene via Google Form</a></p>';
+		$has_wyfp    = ! empty( $c['wyfp_form_url'] );
+		$has_opening = ! empty( $c['opening_form_url'] );
+		if ( $has_wyfp || $has_opening ) {
+			echo '<p class="yowm-form-buttons">';
+			if ( $has_wyfp ) {
+				echo '<a class="button" href="' . esc_url( $c['wyfp_form_url'] ) . '" target="_blank" rel="noopener noreferrer">Submit WYFP scene (Google Form)</a> ';
+			}
+			if ( $has_opening ) {
+				echo '<a class="button" href="' . esc_url( $c['opening_form_url'] ) . '" target="_blank" rel="noopener noreferrer">Submit Opening scene (Google Form)</a>';
+			}
+			echo '</p>';
+			if ( ! $has_wyfp || ! $has_opening ) {
+				$missing = ! $has_wyfp ? 'WYFP scene' : 'Opening scene';
+				echo '<p class="yowm-form-pending">The ' . esc_html( $missing ) . ' Google Form link will be posted here once it’s ready.</p>';
+			}
 		} else {
-			echo '<p class="yowm-form-pending">Submissions will be collected via Google Form—check back on this schedule for the link once it’s posted.</p>';
+			echo '<p class="yowm-form-pending">Submissions will be collected via Google Form (separate forms for the WYFP scene and the Opening scene)—check back on this schedule for the links once they’re posted.</p>';
 		}
 		echo '<ul>';
 		echo '<li>Put your email address at the top of the scene so your reader can return it to you easily.</li>';
