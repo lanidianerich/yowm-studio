@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.31.0
+
+- **Removed the per-cohort "Deadlines and Details" box** from the Lesson editor and lesson pages (year-specific dates live in each cohort's Schedule instead). Stored values remain untouched in the database for safety.
+- **Hidden the blank block editor on Lessons** (matching Cohorts). The Lesson screen now shows the title box followed straight by Lesson details, Lesson sections, and Lesson recordings. Any older lesson that still has legacy text in the old editor shows a conditional "Legacy body text" box until cleared.
+- **Single place for lesson cohort assignment.** Removed the redundant "All cohorts / Specific cohorts" picker on Lessons—cohort lecture assignments are now the single source of truth, and the Lessons list "Cohort" column shows every assigned year. Older cohorts (beyond the two most recent) tuck into an expandable toggle on the Lesson editor.
+- **Personal podcast feeds only.** Retired the old shared cohort RSS endpoint and removed the shared feed URL/regenerate controls from the Cohort edit screen (keeping Podcast title, author, description, and artwork). Fixed admin/moderator personal feed lookup so staff can also use their own personal feed link.
+- **Real curriculum module ordering.** Added a Display order field to Modules with the YOWM sequence (Mindset, Discovery, Drafting, Craft, Next Chapter) built in as the default.
+- **Fixed Previous / Next links on lessons** so students follow curriculum order and never see unreleased future lessons (or hit 404s).
+- **Fixed Past Lessons ordering** so modules follow curriculum order and lessons run 1 → 6 instead of backwards.
+- **Fixed live version-rename sync** so renaming an existing lecture version updates cohort dropdown labels right away without saving first.
+- **Admin cleanup:** removed leftover pre-0.12.0 shared-password code, fixed the stale Dashboard note, and removed two unused ghost fields (Homepage title and introduction) from Settings.
+
 ## 0.30.0
 
 - **Structured lesson sections.** The lesson editor now has a "Lesson sections" box with **Lecture Summary** and **Homework** rich-text fields plus a repeatable **Supplemental Information/Links** list (label + URL per row). Each renders on the lesson page under its own H2 — Summary and Homework as formatted text, Supplemental as a bulleted list of links — and any section left empty simply doesn't appear. The headings show up in the "On this page" sidebar automatically. (BUGS.md #5)

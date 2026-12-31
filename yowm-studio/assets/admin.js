@@ -14,12 +14,6 @@
     if (scope && choices) {
       choices.hidden = scope.value !== "specific";
     }
-
-    const lessonScope = document.querySelector('input[name="yowm_lesson_scope"]:checked');
-    const lessonChoices = document.querySelector("[data-yowm-lesson-cohort-choices]");
-    if (lessonScope && lessonChoices) {
-      lessonChoices.hidden = lessonScope.value !== "specific";
-    }
   }
 
   document.addEventListener("click", (event) => {
@@ -64,26 +58,6 @@
       event.preventDefault();
       const row = removeLink.closest("[data-yowm-link-row]");
       if (row) row.remove();
-      return;
-    }
-
-    const selectAllLecture = event.target.closest("[data-yowm-select-all-lecture-cohorts]");
-    if (selectAllLecture) {
-      event.preventDefault();
-      document.querySelectorAll("[data-yowm-lecture-cohort]").forEach((checkbox) => {
-        checkbox.checked = true;
-        checkbox.dispatchEvent(new Event("change", { bubbles: true }));
-      });
-      return;
-    }
-
-    const clearLecture = event.target.closest("[data-yowm-clear-lecture-cohorts]");
-    if (clearLecture) {
-      event.preventDefault();
-      document.querySelectorAll("[data-yowm-lecture-cohort]").forEach((checkbox) => {
-        checkbox.checked = false;
-        checkbox.dispatchEvent(new Event("change", { bubbles: true }));
-      });
       return;
     }
 
@@ -210,30 +184,9 @@
   document.addEventListener("change", (event) => {
     if (
       event.target.matches('input[name="yowm_resource_type"]') ||
-      event.target.matches('input[name="yowm_resource_scope"]') ||
-      event.target.matches('input[name="yowm_lesson_scope"]')
+      event.target.matches('input[name="yowm_resource_scope"]')
     ) {
       updateResourcePanels();
-    }
-
-    if (event.target.matches("[data-yowm-lecture-cohort]")) {
-      const row = event.target.closest(".yowm-lecture-cohort-row");
-      const release = row ? row.querySelector("[data-yowm-lecture-release-wrap]") : null;
-      if (release) release.hidden = !event.target.checked;
-    }
-
-    if (event.target.matches("[data-yowm-version-label]")) {
-      const version = event.target.closest("[data-yowm-version-id]");
-      if (!version) return;
-      const id = version.dataset.yowmVersionId;
-      const label = event.target.value.trim() || "Untitled version";
-      const archived = Boolean(version.querySelector("[data-yowm-version-archived]")?.checked);
-      const optionLabel = archived ? `${label} — Archived` : label;
-
-      version.querySelector("[data-yowm-version-summary]").textContent = label;
-      document.querySelectorAll(`[data-yowm-version-option="${id}"]`).forEach((option) => {
-        option.textContent = optionLabel;
-      });
     }
 
     if (event.target.matches("[data-yowm-version-archived]")) {

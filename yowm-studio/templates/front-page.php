@@ -3,8 +3,6 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 get_header();
 
 $cohorts = YOWM_Studio::get_published_cohorts();
-$title   = get_option( YOWM_Studio::OPTION_HOME_TITLE, 'The Year of Writing Magically' );
-$intro   = get_option( YOWM_Studio::OPTION_HOME_INTRO, 'Choose your cohort to enter the classroom.' );
 ?>
 <main id="main" class="yowm-front">
 <section class="section yowm-cohort-chooser">

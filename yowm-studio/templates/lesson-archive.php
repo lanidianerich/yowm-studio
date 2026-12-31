@@ -7,11 +7,19 @@ $year     = absint( get_query_var( 'yowm_cohort_year' ) );
 
 include YOWM_STUDIO_DIR . 'templates/cohort-nav.php';
 $cohort   = YOWM_Studio::get_cohort_by_year( $year );
-$timeline = YOWM_Studio::cohort_lesson_timeline( $cohort->ID );
+$now      = current_time( 'timestamp' );
+$lessons  = array_values(
+	array_filter(
+		YOWM_Studio::get_cohort_lessons( $cohort->ID ),
+		static function ( WP_Post $lesson ) use ( $cohort, $now ): bool {
+			$release_at = YOWM_Studio::lesson_release_at( $lesson->ID, $cohort->ID );
+			return 0 === $release_at || $release_at <= $now;
+		}
+	)
+);
 $modules  = array();
 
-foreach ( $timeline['released'] as $item ) {
-	$lesson = $item['lesson'];
+foreach ( $lessons as $lesson ) {
 	$module = YOWM_Studio::lesson_module_name( $lesson->ID );
 	$modules[ $module ][] = $lesson;
 }

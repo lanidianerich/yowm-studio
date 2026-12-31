@@ -128,7 +128,8 @@
   }
 }
 
-.yowm-module-picker { margin-top:18px; padding:16px 18px; border:1px solid rgba(74,64,99,.18); border-radius:14px; background:#fff8ef; }
+.yowm-module-picker { padding: 14px 16px; border: 1px solid rgba(74, 64, 99, .18); border-radius: 14px; background: #fff8ef; }
+.yowm-module-picker > p { margin-top: 0; }
 
 
 .yowm-resource-type-picker {
@@ -686,6 +687,18 @@ body.post-type-yowm_resource .interface-interface-skeleton__content {
 .yowm-link-row input[type="url"] {
   flex: 1 1 55%;
 }
+.yowm-older-cohorts {
+  margin-top: 12px;
+  border-top: 1px solid rgba(74, 64, 99, .12);
+  padding-top: 10px;
+}
+.yowm-older-cohorts > summary {
+  cursor: pointer;
+  color: #4a4063;
+  font-weight: 700;
+  padding: 4px 0;
+}
+
 .yowm-link-row .yowm-remove-link {
   flex: 0 0 auto;
   color: #b32d2e;

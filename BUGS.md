@@ -10,7 +10,7 @@ Running list of issues found during beta. Tackled in batches, not one at a time.
 
 ## Open bugs
 
-_None open — #3, #4, #5, and #6 all shipped in 0.30.0 (2026-10-16)._
+_None open — #7–#11 shipped in 0.31.0 (2026-12-31)._
 
 ## Parking lot (deliberately deferred — do NOT build now)
 - **Auto-generate the cohort schedule.** _Target: the Dec/Jan 2026→2027 between-classes window, not before._ Today the schedule is a hand-built "at a glance" resource Lani assigns per cohort. The pattern is fixed each year: **first lecture posts the 2nd Sunday in March, then runs on the standard pattern.** Elegant approach: generate the schedule from data the plugin already holds — each lesson's per-cohort release date — so the schedule box builds itself. Nice-to-have, low priority. _[parked 2026-09-17]_
@@ -23,3 +23,8 @@ _None open — #3, #4, #5, and #6 all shipped in 0.30.0 (2026-10-16)._
 - **#5 Structured lesson sections** — "Lesson sections" meta box with Lecture Summary + Homework rich-text (`wp_editor` teeny) and a repeatable Supplemental Information/Links list; rendered as H2 sections inside `.entry-content` (so they hit the "On this page" outline), each hidden when empty. Decision on the open Q: structured sections render ALONGSIDE the Gutenberg body (Summary/Homework/Supplemental above the free content), so existing lessons are untouched and migrate at Lani's pace. Meta: `_yowm_lecture_summary`, `_yowm_homework`, `_yowm_supplemental_links`. _Shipped 0.30.0, 2026-10-16._
 - **#6 Per-cohort "Deadlines and Details" box** — one `wp_editor` box per cohort on the lesson editor; renders near the bottom of the lesson under a "Deadlines and Details" H2 for the viewing cohort only, hidden when that cohort's box is blank. Meta: `_yowm_deadlines_by_cohort` (array keyed by cohort ID). _Shipped 0.30.0, 2026-10-16._
 - **#3 Classroom greeting no longer shows a raw email** — `cohort-nav.php` falls back to `display_name` only when `is_email()` is false, else shows a plain "Welcome." _Shipped 0.30.0, 2026-10-16._
+- **#7 Retired per-cohort Deadlines box & hidden blank Lesson block editor** — removed `yowm-lesson-deadlines` meta box and front-end rendering (data untouched in DB), removed `'editor'` from `yowm_lesson` supports with a conditional `Legacy body text` migration box whenever `post_content` is non-empty, and removed the redundant `yowm_lesson_scope` picker so `Cohort lecture assignments` is the sole source of truth. _Shipped 0.31.0, 2026-12-31._
+- **#8 Personal podcast feeds only** — retired shared cohort RSS endpoint (`maybe_render_podcast_feed`) and Cohort-screen shared URL controls; fixed `YOWM_Student_Access::find_feed_user()` so admins/moderators can also use personal feeds. _Shipped 0.31.0, 2026-12-31._
+- **#9 Module curriculum order + Past Lessons / Next-link fixes** — added `_yowm_module_order` term meta with built-in YOWM order (Mindset → Discovery → Drafting → Craft → Next Chapter), filtered student Previous/Next lesson links to released lessons only (no more unreleased title leaks or 404s), and fixed Past Lessons to list modules and lessons in ascending order. _Shipped 0.31.0, 2026-12-31._
+- **#10 Existing lecture version rename live-sync** — added `data-yowm-version-option` to server-rendered cohort dropdown options and cleaned duplicate JS listener. _Shipped 0.31.0, 2026-12-31._
+- **#11 Pre-0.12.0 cruft sweep** — removed dead shared-password cookie/diagnostic code, fixed stale Dashboard copy, and removed unused Settings fields (`Homepage title` / `Homepage introduction`). _Shipped 0.31.0, 2026-12-31._

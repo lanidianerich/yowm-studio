@@ -18,7 +18,7 @@ if ( ! $cohort instanceof WP_Post || ! $lesson instanceof WP_Post ) {
 	return;
 }
 
-$lessons = YOWM_Studio::get_cohort_lessons( $cohort->ID );
+$lessons = YOWM_Studio::get_cohort_lessons( $cohort->ID, 'ASC', true );
 
 $current_index = -1;
 foreach ( $lessons as $index => $candidate ) {
@@ -42,9 +42,6 @@ $lecture_summary = (string) get_post_meta( $lesson->ID, YOWM_Studio::META_LECTUR
 $homework        = (string) get_post_meta( $lesson->ID, YOWM_Studio::META_HOMEWORK, true );
 $supplemental    = get_post_meta( $lesson->ID, YOWM_Studio::META_SUPPLEMENTAL, true );
 $supplemental    = is_array( $supplemental ) ? $supplemental : array();
-$deadlines_all   = get_post_meta( $lesson->ID, YOWM_Studio::META_DEADLINES, true );
-$deadlines_all   = is_array( $deadlines_all ) ? $deadlines_all : array();
-$deadlines       = (string) ( $deadlines_all[ $cohort->ID ] ?? '' );
 ?>
 <main id="main" class="yowm-lesson-page">
 	<article>
@@ -111,13 +108,6 @@ $deadlines       = (string) ( $deadlines_all[ $cohort->ID ] ?? '' );
 				<?php endif; ?>
 
 				<?php echo apply_filters( 'the_content', $lesson->post_content ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-
-				<?php if ( $deadlines ) : ?>
-					<section class="lesson-section yowm-deadlines">
-						<h2>Deadlines and Details</h2>
-						<?php echo wp_kses_post( wpautop( $deadlines ) ); ?>
-					</section>
-				<?php endif; ?>
 
 				<?php if ( $transcript ) : ?>
 					<section class="lesson-section yowm-transcript">

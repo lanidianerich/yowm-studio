@@ -76,12 +76,17 @@ final class YOWM_Student_Access {
 	public static function current_user_feed_url(int $cohort_id): string { return is_user_logged_in()?self::feed_url(get_current_user_id(),$cohort_id):''; }
 	private static function find_feed_user(int $cohort_id,string $token): ?WP_User {
 		$users=get_users(array('meta_key'=>self::feed_key($cohort_id),'meta_value'=>$token,'number'=>1));
-		return $users&&'active'===self::status($users[0]->ID,$cohort_id)?$users[0]:null;
+		if(!$users) return null;
+		$uid=$users[0]->ID;
+		return ('active'===self::status($uid,$cohort_id)||user_can($uid,'edit_posts'))?$users[0]:null;
 	}
 	public static function maybe_render_personal_feed(): void {
+		if(!empty($_GET['yowm_podcast'])){status_header(404);nocache_headers();echo 'Podcast feed not found.';exit;}
 		$route=YOWM_Studio::request_route();$year=absint($route['year']??0);$tok=(string)($route['podcast_token']??'');
-		if(!$year||!$tok)return;$cohort=YOWM_Studio::get_cohort_by_year($year);if(!$cohort)return;
-		$user=self::find_feed_user($cohort->ID,$tok);if(!$user)return;
+		if(!$year||!$tok)return;
+		$cohort=YOWM_Studio::get_cohort_by_year($year);
+		$user=$cohort?self::find_feed_user($cohort->ID,$tok):null;
+		if(!$cohort||!$user){status_header(404);nocache_headers();echo 'Podcast feed not found.';exit;}
 		YOWM_Studio::render_podcast_feed($cohort,self::feed_url($user->ID,$cohort->ID));exit;
 	}
 

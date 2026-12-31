@@ -3,7 +3,7 @@
  * Plugin Name: YOWM Classroom
  * Plugin URI:  https://lanidianerich.com/
  * Description: Cohorts, modules, lessons, resources, and private classroom pages for the Year of Writing Magically.
- * Version:     0.30.0
+ * Version:     0.31.0
  * Author:      Lani Diane Rich
  * Author URI:  https://lanidianerich.com/
  * Text Domain: yowm-studio
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'YOWM_STUDIO_VERSION', '0.30.0' );
+define( 'YOWM_STUDIO_VERSION', '0.31.0' );
 define( 'YOWM_STUDIO_FILE', __FILE__ );
 define( 'YOWM_STUDIO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'YOWM_STUDIO_URL', plugin_dir_url( __FILE__ ) );
@@ -46,6 +46,7 @@ final class YOWM_Studio {
 	const META_HOMEWORK         = '_yowm_homework';
 	const META_SUPPLEMENTAL      = '_yowm_supplemental_links';
 	const META_DEADLINES        = '_yowm_deadlines_by_cohort';
+	const META_MODULE_ORDER     = '_yowm_module_order';
 	const META_COHORT_YEAR     = '_yowm_cohort_year';
 	const META_START_DATE      = '_yowm_start_date';
 	const META_END_DATE        = '_yowm_end_date';
@@ -82,7 +83,6 @@ final class YOWM_Studio {
 		add_filter( 'redirect_canonical', array( __CLASS__, 'disable_canonical_for_virtual_routes' ), 10, 2 );
 		add_action( 'init', array( __CLASS__, 'maybe_upgrade' ), 30 );
 		add_filter( 'query_vars', array( __CLASS__, 'query_vars' ) );
-		add_action( 'init', array( __CLASS__, 'maybe_render_podcast_feed' ), 1 );
 		add_action( 'template_redirect', array( __CLASS__, 'handle_virtual_routes' ) );
 		add_filter( 'template_include', array( __CLASS__, 'template_include' ), 99 );
 		add_filter( 'post_type_link', array( __CLASS__, 'post_type_link' ), 10, 2 );
@@ -97,11 +97,18 @@ final class YOWM_Studio {
 		add_filter( 'parent_file', array( __CLASS__, 'keep_studio_menu_open' ) );
 		add_filter( 'submenu_file', array( __CLASS__, 'highlight_studio_submenu' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'admin_assets' ) );
-		add_action( 'add_meta_boxes', array( __CLASS__, 'meta_boxes' ) );
+		add_action( 'add_meta_boxes', array( __CLASS__, 'meta_boxes' ), 10, 2 );
 		add_action( 'save_post', array( __CLASS__, 'save_meta' ), 10, 2 );
 		add_action( 'admin_post_yowm_save_settings', array( __CLASS__, 'save_settings' ) );
 		add_action( 'admin_post_yowm_duplicate_resource', array( __CLASS__, 'duplicate_resource' ) );
 		add_filter( 'post_row_actions', array( __CLASS__, 'resource_row_actions' ), 10, 2 );
+
+		add_action( self::MODULE . '_add_form_fields', array( __CLASS__, 'module_add_order_field' ) );
+		add_action( self::MODULE . '_edit_form_fields', array( __CLASS__, 'module_edit_order_field' ) );
+		add_action( 'created_' . self::MODULE, array( __CLASS__, 'save_module_order' ) );
+		add_action( 'edited_' . self::MODULE, array( __CLASS__, 'save_module_order' ) );
+		add_filter( 'manage_edit-' . self::MODULE . '_columns', array( __CLASS__, 'module_columns' ) );
+		add_filter( 'manage_' . self::MODULE . '_custom_column', array( __CLASS__, 'module_column_content' ), 10, 3 );
 
 		add_filter( 'the_title', array( __CLASS__, 'display_title' ), 10, 2 );
 		add_filter( 'enter_title_here', array( __CLASS__, 'title_placeholder' ), 10, 2 );
@@ -150,10 +157,6 @@ final class YOWM_Studio {
 		);
 
 		foreach ( $cohorts as $cohort ) {
-			if ( ! get_post_meta( $cohort->ID, self::META_PODCAST_TOKEN, true ) ) {
-				update_post_meta( $cohort->ID, self::META_PODCAST_TOKEN, self::generate_podcast_token() );
-			}
-
 			if ( ! get_post_meta( $cohort->ID, self::META_COHORT_YEAR, true ) ) {
 				if ( preg_match( '/\b(20\d{2})\b/', $cohort->post_title . ' ' . $cohort->post_name, $matches ) ) {
 					update_post_meta( $cohort->ID, self::META_COHORT_YEAR, absint( $matches[1] ) );
@@ -316,7 +319,10 @@ final class YOWM_Studio {
 				'show_in_rest' => true,
 				'show_in_menu' => false,
 				'has_archive'  => false,
-				'supports'     => array( 'title', 'editor', 'thumbnail', 'revisions', 'page-attributes', 'custom-fields' ), // excerpt handled by the YOWM "Podcast episode notes" field
+				// No 'editor': lesson content lives in the structured Lesson sections
+				// boxes, so the big empty block editor is hidden. Any legacy body text
+				// on older lessons stays editable in a conditional migration box.
+				'supports'     => array( 'title', 'thumbnail', 'revisions', 'page-attributes', 'custom-fields' ), // excerpt handled by the YOWM "Podcast episode notes" field
 				'taxonomies'   => array( self::MODULE ),
 				'rewrite'      => false,
 				'menu_icon'    => 'dashicons-welcome-learn-more',
@@ -618,7 +624,10 @@ final class YOWM_Studio {
 				}
 			}
 
-			$cohort_ids = self::lesson_cohort_ids( $post->ID );
+			$cohort_ids = self::lecture_podcast_cohort_ids( $post->ID );
+			if ( empty( $cohort_ids ) ) {
+				$cohort_ids = self::lesson_cohort_ids( $post->ID );
+			}
 
 			if ( empty( $cohort_ids ) ) {
 				$cohorts   = self::get_published_cohorts();
@@ -735,24 +744,18 @@ final class YOWM_Studio {
 	}
 
 	public static function lesson_applies_to_cohort( int $lesson_id, int $cohort_id ): bool {
-		$ids = self::lesson_cohort_ids( $lesson_id );
-		$scope_allows = empty( $ids ) || in_array( $cohort_id, $ids, true );
-
-		if ( ! $scope_allows ) {
-			return false;
-		}
-
 		$versions = self::lecture_versions( $lesson_id );
 
-		// Older or non-lecture Lessons continue to use the normal cohort scope.
-		if ( empty( $versions ) ) {
-			return true;
+		// Reusable lecture lessons are controlled solely by the Cohort lecture
+		// assignments table. Blank means not assigned, not inherited.
+		if ( ! empty( $versions ) ) {
+			$assigned = self::lecture_version_for_cohort( $lesson_id, $cohort_id );
+			return ! empty( $assigned['id'] );
 		}
 
-		// A reusable lecture Lesson is invisible until this cohort explicitly
-		// receives one of its versions. Blank means not assigned, not inherited.
-		$assigned = self::lecture_version_for_cohort( $lesson_id, $cohort_id );
-		return ! empty( $assigned['id'] );
+		// Legacy fallback for any audio-free lesson without lecture versions.
+		$ids = self::lesson_cohort_ids( $lesson_id );
+		return empty( $ids ) || in_array( $cohort_id, $ids, true );
 	}
 
 	public static function generate_podcast_token(): string {
@@ -1024,48 +1027,9 @@ final class YOWM_Studio {
 		return $episodes;
 	}
 
-	public static function maybe_render_podcast_feed(): void {
-		$is_query_feed = ! empty( $_GET['yowm_podcast'] );
-
-		if ( $is_query_feed ) {
-			$year = isset( $_GET['yowm_podcast_year'] )
-				? absint( $_GET['yowm_podcast_year'] )
-				: 0;
-			$requested_token = isset( $_GET['yowm_podcast_token'] )
-				? sanitize_text_field( wp_unslash( $_GET['yowm_podcast_token'] ) )
-				: '';
-		} else {
-			$route = self::request_route();
-			$year = absint( $route['year'] );
-			$requested_token = (string) $route['podcast_token'];
-		}
-
-		if ( ! $year || ! $requested_token ) {
-			return;
-		}
-
-		$cohort = self::get_cohort_by_year( $year );
-		$token  = $cohort ? (string) get_post_meta( $cohort->ID, self::META_PODCAST_TOKEN, true ) : '';
-
-		if (
-			! $cohort
-			|| ! get_post_meta( $cohort->ID, self::META_PODCAST_ENABLED, true )
-			|| ! $token
-			|| ! hash_equals( $token, $requested_token )
-		) {
-			status_header( 404 );
-			nocache_headers();
-			echo 'Podcast feed not found.';
-			exit;
-		}
-
-		self::render_podcast_feed( $cohort );
-		exit;
-	}
-
 	public static function render_podcast_feed( WP_Post $cohort, string $feed_url = '' ): void {
 		$year        = self::cohort_year( $cohort->ID );
-		$feed_url    = $feed_url ?: self::podcast_feed_url( $cohort->ID );
+		$feed_url    = $feed_url ?: home_url( '/' . $year . '/' );
 		$title       = trim( (string) get_post_meta( $cohort->ID, self::META_PODCAST_TITLE, true ) );
 		$description = trim( (string) get_post_meta( $cohort->ID, self::META_PODCAST_DESC, true ) );
 		$author      = trim( (string) get_post_meta( $cohort->ID, self::META_PODCAST_AUTHOR, true ) );
@@ -1270,7 +1234,83 @@ final class YOWM_Studio {
 		return array( 'video' => '', 'audio' => '' );
 	}
 
-	public static function get_cohort_lessons( int $cohort_id, string $order = 'ASC' ): array {
+	public static function module_sort_order( WP_Term $term ): int {
+		$saved = get_term_meta( $term->term_id, self::META_MODULE_ORDER, true );
+		if ( '' !== $saved && null !== $saved && false !== $saved ) {
+			return (int) $saved;
+		}
+
+		// Built-in YOWM curriculum sequence when no custom order number is set.
+		$name = strtolower( trim( $term->name ) );
+		if ( str_starts_with( $name, 'mindset' ) ) {
+			return 10;
+		}
+		if ( str_starts_with( $name, 'discovery' ) ) {
+			return 20;
+		}
+		if ( str_starts_with( $name, 'drafting' ) ) {
+			return 30;
+		}
+		if ( str_starts_with( $name, 'craft' ) || str_starts_with( $name, 'revision' ) ) {
+			return 40;
+		}
+		if ( str_starts_with( $name, 'next chapter' ) || str_starts_with( $name, 'next steps' ) ) {
+			return 50;
+		}
+		return 100;
+	}
+
+	public static function lesson_module_sort_order( int $lesson_id ): int {
+		$terms = get_the_terms( $lesson_id, self::MODULE );
+		return is_array( $terms ) && $terms ? self::module_sort_order( $terms[0] ) : 999;
+	}
+
+	public static function get_ordered_modules(): array {
+		$modules = get_terms(
+			array(
+				'taxonomy'   => self::MODULE,
+				'hide_empty' => false,
+				'orderby'    => 'name',
+			)
+		);
+
+		if ( is_wp_error( $modules ) || ! is_array( $modules ) ) {
+			return array();
+		}
+
+		usort(
+			$modules,
+			static function ( WP_Term $a, WP_Term $b ): int {
+				$cmp = self::module_sort_order( $a ) <=> self::module_sort_order( $b );
+				return 0 !== $cmp ? $cmp : strcasecmp( $a->name, $b->name );
+			}
+		);
+
+		return $modules;
+	}
+
+	public static function compare_lessons( WP_Post $a, WP_Post $b ): int {
+		$order_cmp = self::lesson_module_sort_order( $a->ID ) <=> self::lesson_module_sort_order( $b->ID );
+		if ( 0 !== $order_cmp ) {
+			return $order_cmp;
+		}
+
+		$module_cmp = strcasecmp( self::lesson_module_name( $a->ID ), self::lesson_module_name( $b->ID ) );
+		if ( 0 !== $module_cmp ) {
+			return $module_cmp;
+		}
+
+		$num_a = (string) get_post_meta( $a->ID, self::META_NUMBER, true );
+		$num_b = (string) get_post_meta( $b->ID, self::META_NUMBER, true );
+		$num_cmp = strnatcasecmp( $num_a, $num_b );
+		if ( 0 !== $num_cmp ) {
+			return $num_cmp;
+		}
+
+		return strcasecmp( self::clean_title( $a->ID ), self::clean_title( $b->ID ) );
+	}
+
+	public static function get_cohort_lessons( int $cohort_id, string $order = 'ASC', bool $released_only = false ): array {
 		$lessons = get_posts(
 			array(
 				'post_type'      => self::LESSON,
@@ -1287,27 +1327,16 @@ final class YOWM_Studio {
 		$lessons = array_values(
 			array_filter(
 				$lessons,
-				static fn( WP_Post $lesson ): bool =>
-					self::lesson_applies_to_cohort( $lesson->ID, $cohort_id )
+				static function ( WP_Post $lesson ) use ( $cohort_id, $released_only ): bool {
+					if ( ! self::lesson_applies_to_cohort( $lesson->ID, $cohort_id ) ) {
+						return false;
+					}
+					return ! $released_only || self::lesson_is_released( $lesson->ID, $cohort_id );
+				}
 			)
 		);
 
-		usort(
-			$lessons,
-			static function ( WP_Post $a, WP_Post $b ): int {
-				$module_a = self::lesson_module_name( $a->ID );
-				$module_b = self::lesson_module_name( $b->ID );
-				$cmp      = strcasecmp( $module_a, $module_b );
-
-				if ( 0 !== $cmp ) {
-					return $cmp;
-				}
-
-				$num_a = (string) get_post_meta( $a->ID, self::META_NUMBER, true );
-				$num_b = (string) get_post_meta( $b->ID, self::META_NUMBER, true );
-				return strnatcasecmp( $num_a, $num_b );
-			}
-		);
+		usort( $lessons, array( __CLASS__, 'compare_lessons' ) );
 
 		return $lessons;
 	}
@@ -1471,12 +1500,9 @@ final class YOWM_Studio {
 				return '';
 			}
 			if ( class_exists( 'YOWM_Student_Access' ) ) {
-				$personal = YOWM_Student_Access::current_user_feed_url( $cohort->ID );
-				if ( $personal ) {
-					return $personal;
-				}
+				return YOWM_Student_Access::current_user_feed_url( $cohort->ID );
 			}
-			return current_user_can( 'edit_posts' ) ? self::podcast_feed_url( $cohort->ID ) : '';
+			return '';
 		}
 
 		if ( $url && str_starts_with( $url, '/' ) ) {
@@ -1565,56 +1591,6 @@ final class YOWM_Studio {
 		header( 'Expires: Wed, 11 Jan 1984 05:00:00 GMT', true );
 		header( 'Vary: Cookie', false );
 		header( 'X-YOWM-Cache: bypass', true );
-	}
-
-	private static function access_signature( int $cohort_id, string $hash ): string {
-		return hash_hmac( 'sha256', 'cohort|' . $cohort_id . '|' . $hash, wp_salt( 'auth' ) );
-	}
-
-	private static function set_access_cookie( int $cohort_id, string $value, int $expires ): void {
-		$options = array(
-			'expires'  => $expires,
-			'path'     => '/',
-			'secure'   => is_ssl(),
-			'httponly' => true,
-			'samesite' => 'Lax',
-		);
-
-		setcookie( self::cookie_name( $cohort_id ), $value, $options );
-
-		if ( $expires > time() ) {
-			$_COOKIE[ self::cookie_name( $cohort_id ) ] = $value;
-		} else {
-			unset( $_COOKIE[ self::cookie_name( $cohort_id ) ] );
-		}
-	}
-
-	private static function login_rate_key( int $cohort_id ): string {
-		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : 'unknown';
-		return 'yowm_login_' . md5( $cohort_id . '|' . $ip );
-	}
-
-	private static function login_is_rate_limited( int $cohort_id ): bool {
-		$attempts = absint( get_transient( self::login_rate_key( $cohort_id ) ) );
-		return $attempts >= 12;
-	}
-
-	private static function record_failed_login( int $cohort_id ): void {
-		$key      = self::login_rate_key( $cohort_id );
-		$attempts = absint( get_transient( $key ) );
-		set_transient( $key, $attempts + 1, 15 * MINUTE_IN_SECONDS );
-	}
-
-	private static function clear_failed_logins( int $cohort_id ): void {
-		delete_transient( self::login_rate_key( $cohort_id ) );
-	}
-
-	public static function cohort_has_password( int $cohort_id ): bool {
-		return (bool) get_post_meta( $cohort_id, self::META_PASSWORD_HASH, true );
-	}
-
-	private static function cookie_name( int $cohort_id ): string {
-		return 'yowm_studio_access_' . $cohort_id;
 	}
 
 	public static function has_access( ?int $cohort_id = null ): bool {
@@ -1733,49 +1709,6 @@ final class YOWM_Studio {
 			wp_enqueue_media();
 			wp_enqueue_script( 'yowm-studio-admin', YOWM_STUDIO_URL . 'assets/admin.js', array(), YOWM_STUDIO_VERSION, true );
 		}
-	}
-
-	public static function authentication_diagnostics(): void {
-		if ( ! current_user_can( 'manage_options' ) ) {
-			return;
-		}
-
-		$cohorts = get_posts(
-			array(
-				'post_type'      => self::COHORT,
-				'post_status'    => 'any',
-				'posts_per_page' => -1,
-				'orderby'        => 'title',
-				'order'          => 'DESC',
-			)
-		);
-
-		echo '<div class="wrap yowm-admin"><h1>Classroom Authentication</h1>';
-		echo '<p>YOWM Classroom uses a separate signed browser cookie for every cohort. WordPress post passwords are not used.</p>';
-		echo '<div class="yowm-auth-summary"><strong>Protected classroom cache policy:</strong> no-store, private, Vary: Cookie.</div>';
-		echo '<table class="widefat striped yowm-auth-table"><thead><tr><th>Cohort</th><th>YOWM password</th><th>WordPress password</th><th>This browser</th><th>Classroom URL</th></tr></thead><tbody>';
-
-		foreach ( $cohorts as $cohort ) {
-			$year       = self::cohort_year( $cohort->ID );
-			$has_yowm   = self::cohort_has_password( $cohort->ID );
-			$has_native = '' !== (string) $cohort->post_password;
-			$has_cookie = self::has_access( $cohort->ID );
-			$url        = $year ? home_url( '/' . $year . '/' ) : get_permalink( $cohort );
-
-			echo '<tr>';
-			echo '<td><strong>' . esc_html( self::clean_title( $cohort->ID ) ) . '</strong></td>';
-			echo '<td>' . ( $has_yowm ? '<span class="yowm-ok">Configured</span>' : '<span class="yowm-warn">Public / missing</span>' ) . '</td>';
-			echo '<td>' . ( $has_native ? '<span class="yowm-warn">Found — update the Cohort to remove it</span>' : '<span class="yowm-ok">None</span>' ) . '</td>';
-			echo '<td>' . ( $has_cookie ? '<span class="yowm-ok">Unlocked</span>' : '<span>Locked</span>' ) . '</td>';
-			echo '<td><a href="' . esc_url( $url ) . '" target="_blank" rel="noopener noreferrer">Open classroom</a></td>';
-			echo '</tr>';
-		}
-
-		echo '</tbody></table>';
-		echo '<h2>Hostinger cache exclusions</h2>';
-		echo '<p>If Hostinger, LiteSpeed Cache, or a CDN has URL exclusions, exclude these patterns:</p>';
-		echo '<pre><code>/20*/\n/wp-admin/admin-post.php?action=yowm_unlock\n/wp-admin/admin-post.php?action=yowm_lock</code></pre>';
-		echo '</div>';
 	}
 
 	public static function capture_fatal_error(): void {
@@ -1925,7 +1858,7 @@ final class YOWM_Studio {
 			<section class="yowm-note">
 				<h2>Front-facing classroom</h2>
 				<p><a class="button button-primary" href="<?php echo esc_url( home_url( '/' ) ); ?>">View classroom home</a></p>
-				<p>Published cohorts appear there automatically. Cohort pages, lessons, and resources use one shared classroom password.</p>
+				<p>Published cohorts appear there automatically. Cohort pages, lessons, and Class Info are protected by individual student accounts.</p>
 			</section>
 		</div>
 		<?php
@@ -2195,10 +2128,9 @@ final class YOWM_Studio {
 
 
 				<section class="yowm-note">
-					<h2>Classroom home</h2>
-					<?php self::field( 'text', 'yowm_home_title', 'Homepage title', get_option( self::OPTION_HOME_TITLE, 'The Year of Writing Magically' ) ); ?>
-					<?php self::textarea( 'yowm_home_intro', 'Homepage introduction', get_option( self::OPTION_HOME_INTRO, 'Choose your cohort to enter the classroom.' ) ); ?>
+					<h2>Classroom links</h2>
 					<?php self::field( 'url', 'yowm_signup_url', 'Public signup page', get_option( self::OPTION_SIGNUP_URL, 'https://lanidianerich.com/year-of-writing-magically.html' ) ); ?>
+					<p class="description">Linked from the classroom 404 page ("Learn about the class").</p>
 				</section>
 
 				<?php submit_button( 'Save YOWM Classroom settings' ); ?>
@@ -2221,14 +2153,6 @@ final class YOWM_Studio {
 
 
 		update_option(
-			self::OPTION_HOME_TITLE,
-			isset( $_POST['yowm_home_title'] ) ? sanitize_text_field( wp_unslash( $_POST['yowm_home_title'] ) ) : ''
-		);
-		update_option(
-			self::OPTION_HOME_INTRO,
-			isset( $_POST['yowm_home_intro'] ) ? sanitize_textarea_field( wp_unslash( $_POST['yowm_home_intro'] ) ) : ''
-		);
-		update_option(
 			self::OPTION_SIGNUP_URL,
 			isset( $_POST['yowm_signup_url'] ) ? esc_url_raw( wp_unslash( $_POST['yowm_signup_url'] ) ) : ''
 		);
@@ -2237,12 +2161,14 @@ final class YOWM_Studio {
 		exit;
 	}
 
-	public static function meta_boxes(): void {
+	public static function meta_boxes( string $post_type = '', $post = null ): void {
 		add_meta_box( 'yowm-cohort-details', 'Cohort details', array( __CLASS__, 'cohort_box' ), self::COHORT, 'normal', 'high' );
 		add_meta_box( 'yowm-lesson-details', 'Lesson details', array( __CLASS__, 'lesson_box' ), self::LESSON, 'normal', 'high' );
 		add_meta_box( 'yowm-lesson-sections', 'Lesson sections', array( __CLASS__, 'lesson_sections_box' ), self::LESSON, 'normal', 'high' );
 		add_meta_box( 'yowm-lesson-media', 'Lesson recordings', array( __CLASS__, 'lesson_media_box' ), self::LESSON, 'normal', 'default' );
-		add_meta_box( 'yowm-lesson-deadlines', 'Deadlines and Details (cohort-specific)', array( __CLASS__, 'lesson_deadlines_box' ), self::LESSON, 'normal', 'default' );
+		if ( self::LESSON === $post_type && $post instanceof WP_Post && '' !== trim( (string) $post->post_content ) ) {
+			add_meta_box( 'yowm-lesson-legacy-body', 'Legacy body text (move to sections above)', array( __CLASS__, 'lesson_legacy_body_box' ), self::LESSON, 'normal', 'low' );
+		}
 		add_meta_box( 'yowm-resource-details', 'Resource details', array( __CLASS__, 'resource_box' ), self::RESOURCE, 'normal', 'high' );
 	}
 
@@ -2259,17 +2185,15 @@ final class YOWM_Studio {
 		echo '<textarea id="yowm_welcome_text" name="yowm_welcome_text" rows="4" class="large-text">' . esc_textarea( (string) $post->post_content ) . '</textarea>';
 		echo '<span class="description">Shown at the top of the cohort classroom, under the year.</span></p>';
 
-		$podcast_enabled = (bool) get_post_meta( $post->ID, self::META_PODCAST_ENABLED, true );
 		$podcast_title   = get_post_meta( $post->ID, self::META_PODCAST_TITLE, true );
 		$podcast_desc    = get_post_meta( $post->ID, self::META_PODCAST_DESC, true );
 		$podcast_author  = get_post_meta( $post->ID, self::META_PODCAST_AUTHOR, true );
 		$artwork_id      = absint( get_post_meta( $post->ID, self::META_PODCAST_ARTWORK, true ) );
 		$artwork_url     = $artwork_id ? wp_get_attachment_image_url( $artwork_id, 'medium' ) : '';
-		$feed_url        = self::podcast_feed_url( $post->ID );
+		$my_feed_url     = class_exists( 'YOWM_Student_Access' ) ? YOWM_Student_Access::current_user_feed_url( $post->ID ) : '';
 
-		echo '<div class="yowm-note yowm-podcast-box"><h3>Private podcast feed</h3>';
-		echo '<p class="description">One secret RSS URL for this cohort. Students paste it into a podcast app that supports adding a feed by URL. Regenerating the token revokes the old feed URL for everyone.</p>';
-		echo '<p><label><input type="checkbox" name="yowm_podcast_enabled" value="1" ' . checked( $podcast_enabled, true, false ) . '> Enable this cohort podcast</label></p>';
+		echo '<div class="yowm-note yowm-podcast-box"><h3>Podcast details</h3>';
+		echo '<p class="description">Show info used by every student\'s personal podcast feed for this cohort. There is no shared cohort URL—each student gets their own revocable feed under Students.</p>';
 		self::field( 'text', 'yowm_podcast_title', 'Podcast title', $podcast_title, self::clean_title( $post->ID ) . ' Audio' );
 		self::field( 'text', 'yowm_podcast_author', 'Podcast author', $podcast_author, 'Lani Diane Rich' );
 		self::textarea( 'yowm_podcast_description', 'Podcast description', $podcast_desc );
@@ -2289,17 +2213,9 @@ final class YOWM_Studio {
 		echo '<p class="description">Use a square image. Podcast apps generally look best with artwork at least 1400 × 1400 pixels.</p>';
 		echo '</div>';
 
-		echo $podcast_enabled
-			? '<p class="yowm-password-status">✓ This cohort podcast is enabled.</p>'
-			: '<p class="yowm-password-status yowm-password-missing">This cohort podcast is currently disabled. Enable it and update the Cohort before testing the URL.</p>';
-
-		if ( $feed_url ) {
-			echo '<p class="yowm-field"><label for="yowm_podcast_feed_url"><strong>Private RSS feed URL</strong></label>';
-			echo '<span class="yowm-copy-field"><input id="yowm_podcast_feed_url" type="url" readonly value="' . esc_attr( $feed_url ) . '"><button type="button" class="button" data-yowm-copy="#yowm_podcast_feed_url">Copy</button></span></p>';
-			echo '<p><a class="button" href="' . esc_url( $feed_url ) . '" target="_blank" rel="noopener noreferrer">Test feed in a new tab</a></p>';
+		if ( $my_feed_url ) {
+			echo '<p><a class="button" href="' . esc_url( $my_feed_url ) . '" target="_blank" rel="noopener noreferrer">Test my personal feed in a new tab</a></p>';
 		}
-
-		echo '<p><label><input type="checkbox" name="yowm_regenerate_podcast_token" value="1"> Generate a new secret feed URL and revoke the old one</label></p>';
 		echo '</div>';
 	}
 
@@ -2307,64 +2223,27 @@ final class YOWM_Studio {
 		wp_nonce_field( 'yowm_save', 'yowm_nonce' );
 
 		$number  = get_post_meta( $post->ID, self::META_NUMBER, true );
-		$saved   = self::lesson_cohort_ids( $post->ID );
-		$cohorts = get_posts(
-			array(
-				'post_type'      => self::COHORT,
-				'post_status'    => array( 'publish', 'draft', 'private' ),
-				'posts_per_page' => -1,
-				'orderby'        => 'title',
-				'order'          => 'ASC',
-			)
-		);
-		$modules = get_terms(
-			array(
-				'taxonomy'   => self::MODULE,
-				'hide_empty' => false,
-				'orderby'    => 'name',
-			)
-		);
+		$modules = self::get_ordered_modules();
 		$assigned_modules = wp_get_object_terms( $post->ID, self::MODULE, array( 'fields' => 'ids' ) );
 		$assigned_module  = ! is_wp_error( $assigned_modules ) && $assigned_modules ? absint( $assigned_modules[0] ) : 0;
 		?>
 		<div class="yowm-fields-two">
 			<div><?php self::field( 'text', 'yowm_lesson_number', 'Number', $number, '01' ); ?></div>
-			<div>
-				<p><strong>Who should see this lesson?</strong></p>
-				<label>
-					<input type="radio" name="yowm_lesson_scope" value="all" <?php checked( empty( $saved ) ); ?>>
-					<strong>All cohorts</strong>
-				</label>
-				<label class="yowm-inline-choice">
-					<input type="radio" name="yowm_lesson_scope" value="specific" <?php checked( ! empty( $saved ) ); ?>>
-					<strong>Specific cohorts</strong>
-				</label>
+			<div class="yowm-module-picker">
+				<p><strong>Module</strong></p>
+				<?php if ( $modules ) : ?>
+					<div class="yowm-module-options">
+						<?php foreach ( $modules as $module ) : ?>
+							<label>
+								<input type="radio" name="yowm_module_id" value="<?php echo esc_attr( (string) $module->term_id ); ?>" <?php checked( $assigned_module, $module->term_id ); ?>>
+								<?php echo esc_html( $module->name ); ?>
+							</label>
+						<?php endforeach; ?>
+					</div>
+				<?php else : ?>
+					<p class="description">No modules exist yet. Create them under YOWM Classroom → Modules.</p>
+				<?php endif; ?>
 			</div>
-		</div>
-
-		<div class="yowm-checkboxes" data-yowm-lesson-cohort-choices <?php echo empty( $saved ) ? 'hidden' : ''; ?>>
-			<?php foreach ( $cohorts as $cohort ) : ?>
-				<label>
-					<input type="checkbox" name="yowm_lesson_cohorts[]" value="<?php echo esc_attr( (string) $cohort->ID ); ?>" <?php checked( in_array( $cohort->ID, $saved, true ) ); ?>>
-					<?php echo esc_html( self::clean_title( $cohort->ID ) ); ?>
-				</label>
-			<?php endforeach; ?>
-		</div>
-
-		<div class="yowm-module-picker">
-			<p><strong>Module</strong></p>
-			<?php if ( ! is_wp_error( $modules ) && $modules ) : ?>
-				<div class="yowm-module-options">
-					<?php foreach ( $modules as $module ) : ?>
-						<label>
-							<input type="radio" name="yowm_module_id" value="<?php echo esc_attr( (string) $module->term_id ); ?>" <?php checked( $assigned_module, $module->term_id ); ?>>
-							<?php echo esc_html( $module->name ); ?>
-						</label>
-					<?php endforeach; ?>
-				</div>
-			<?php else : ?>
-				<p class="description">No modules exist yet. Create them under YOWM Classroom → Modules.</p>
-			<?php endif; ?>
 		</div>
 
 		<div class="yowm-episode-notes">
@@ -2374,7 +2253,7 @@ final class YOWM_Studio {
 		</div>
 
 		<div class="yowm-preview">
-			<strong>Reusable lesson:</strong> the Gutenberg post and post audio remain the same from year to year. Live-session video and audio are stored separately for each cohort.
+			<strong>Reusable lesson:</strong> the sections and lecture versions are shared across years. Assign a lecture version and release date per cohort under <em>Lesson recordings</em> below to control which cohorts see this lesson.
 		</div>
 		<?php
 	}
@@ -2385,7 +2264,7 @@ final class YOWM_Studio {
 		$links    = get_post_meta( $post->ID, self::META_SUPPLEMENTAL, true );
 		$links    = is_array( $links ) ? $links : array();
 
-		echo '<p class="description">These sections appear on the lesson page in order, each hidden when left empty. They are the same for every cohort — use the "Deadlines and Details" box for year-specific notes.</p>';
+		echo '<p class="description">These sections appear on the lesson page in order, each hidden when left empty.</p>';
 
 		echo '<div class="yowm-section-field"><p><strong>Lecture Summary</strong></p>';
 		wp_editor( $summary, 'yowm_lecture_summary', array(
@@ -2432,38 +2311,9 @@ final class YOWM_Studio {
 		echo '</div>';
 	}
 
-	public static function lesson_deadlines_box( WP_Post $post ): void {
-		$deadlines = get_post_meta( $post->ID, self::META_DEADLINES, true );
-		$deadlines = is_array( $deadlines ) ? $deadlines : array();
-		$cohorts   = get_posts(
-			array(
-				'post_type'      => self::COHORT,
-				'post_status'    => array( 'publish', 'draft', 'private' ),
-				'posts_per_page' => -1,
-				'orderby'        => 'title',
-				'order'          => 'DESC',
-			)
-		);
-
-		echo '<p class="description">Year-specific notes — critique due dates and the like. Each cohort has its own box; fill in only the cohort that should see it. Blank cohorts show nothing. Appears on the lesson page under a "Deadlines and Details" heading.</p>';
-
-		if ( ! $cohorts ) {
-			echo '<p class="description">No cohorts exist yet.</p>';
-			return;
-		}
-
-		foreach ( $cohorts as $cohort ) {
-			$value     = (string) ( $deadlines[ $cohort->ID ] ?? '' );
-			$editor_id = 'yowm_deadlines_' . $cohort->ID;
-			echo '<div class="yowm-section-field"><p><strong>' . esc_html( self::clean_title( $cohort->ID ) ) . '</strong></p>';
-			wp_editor( $value, $editor_id, array(
-				'textarea_name' => 'yowm_deadlines[' . $cohort->ID . ']',
-				'teeny'         => true,
-				'media_buttons' => false,
-				'textarea_rows' => 5,
-			) );
-			echo '</div>';
-		}
+	public static function lesson_legacy_body_box( WP_Post $post ): void {
+		echo '<p class="description">This lesson still has text from the older WordPress editor. Move it into the Lesson sections above, clear this box, and click Update—once empty, this box will disappear.</p>';
+		echo '<textarea name="yowm_legacy_body" rows="8" class="large-text">' . esc_textarea( (string) $post->post_content ) . '</textarea>';
 	}
 
 	// Sanitize rich-text editor output, returning '' when it holds no real text
@@ -2502,22 +2352,17 @@ final class YOWM_Studio {
 
 		echo '<div class="yowm-lecture-assignments"><h3>Cohort lecture assignments</h3>';
 		echo '<p class="description">New cohorts begin with no lecture assigned. Podcast releases occur at ' . esc_html( self::release_timezone_label() ) . '.</p>';
-		foreach ( $cohorts as $cohort ) {
-			$assigned = sanitize_key( (string) ( $assignments[ $cohort->ID ] ?? '' ) );
-			$release = self::lecture_release_value( $post->ID, $cohort->ID );
-			echo '<div class="yowm-version-assignment-row">';
-			echo '<div><strong>' . esc_html( self::clean_title( $cohort->ID ) ) . '</strong></div>';
-			echo '<div><label for="yowm_lecture_assignment_' . esc_attr( (string) $cohort->ID ) . '"><strong>Lecture version</strong></label>';
-			echo '<select data-yowm-version-assignment-select id="yowm_lecture_assignment_' . esc_attr( (string) $cohort->ID ) . '" name="yowm_lecture_assignment[' . esc_attr( (string) $cohort->ID ) . ']">';
-			echo '<option value="">No lecture assigned</option>';
-			foreach ( $versions as $version_id => $version ) {
-				$label = trim( (string) ( $version['label'] ?? '' ) ) ?: 'Untitled version';
-				if ( ! empty( $version['archived'] ) ) $label .= ' — Archived';
-				echo '<option value="' . esc_attr( (string) $version_id ) . '" ' . selected( $assigned, (string) $version_id, false ) . '>' . esc_html( $label ) . '</option>';
+		$recent_cohorts = array_slice( $cohorts, 0, 2 );
+		$older_cohorts  = array_slice( $cohorts, 2 );
+		foreach ( $recent_cohorts as $cohort ) {
+			self::cohort_assignment_row( $post->ID, $cohort, $versions, $assignments );
+		}
+		if ( $older_cohorts ) {
+			echo '<details class="yowm-older-cohorts"><summary>Older cohorts (' . esc_html( (string) count( $older_cohorts ) ) . ')</summary>';
+			foreach ( $older_cohorts as $cohort ) {
+				self::cohort_assignment_row( $post->ID, $cohort, $versions, $assignments );
 			}
-			echo '</select></div><div>';
-			self::field( 'date', 'yowm_release_' . $cohort->ID, 'Lecture release date', $release ? substr( $release, 0, 10 ) : '' );
-			echo '<p class="description">Releases the written Lesson and podcast episode together. Blank = immediate. Time: ' . esc_html( self::release_timezone_label() ) . '.</p></div></div>';
+			echo '</details>';
 		}
 		echo '</div>';
 
@@ -2536,6 +2381,26 @@ final class YOWM_Studio {
 			echo '<p class="description">Blank = immediate. Times use America/Denver.</p></div></details>';
 		}
 		echo '</div>';
+	}
+
+	private static function cohort_assignment_row( int $post_id, WP_Post $cohort, array $versions, array $assignments ): void {
+		$assigned = sanitize_key( (string) ( $assignments[ $cohort->ID ] ?? '' ) );
+		$release  = self::lecture_release_value( $post_id, $cohort->ID );
+		echo '<div class="yowm-version-assignment-row">';
+		echo '<div><strong>' . esc_html( self::clean_title( $cohort->ID ) ) . '</strong></div>';
+		echo '<div><label for="yowm_lecture_assignment_' . esc_attr( (string) $cohort->ID ) . '"><strong>Lecture version</strong></label>';
+		echo '<select data-yowm-version-assignment-select id="yowm_lecture_assignment_' . esc_attr( (string) $cohort->ID ) . '" name="yowm_lecture_assignment[' . esc_attr( (string) $cohort->ID ) . ']">';
+		echo '<option value="">No lecture assigned</option>';
+		foreach ( $versions as $version_id => $version ) {
+			$label = trim( (string) ( $version['label'] ?? '' ) ) ?: 'Untitled version';
+			if ( ! empty( $version['archived'] ) ) {
+				$label .= ' — Archived';
+			}
+			echo '<option value="' . esc_attr( (string) $version_id ) . '" data-yowm-version-option="' . esc_attr( (string) $version_id ) . '" ' . selected( $assigned, (string) $version_id, false ) . '>' . esc_html( $label ) . '</option>';
+		}
+		echo '</select></div><div>';
+		self::field( 'date', 'yowm_release_' . $cohort->ID, 'Lecture release date', $release ? substr( $release, 0, 10 ) : '' );
+		echo '<p class="description">Releases the written Lesson and podcast episode together. Blank = immediate. Time: ' . esc_html( self::release_timezone_label() ) . '.</p></div></div>';
 	}
 
 	private static function lecture_version_editor( string $version_id, array $version ): void {
@@ -2687,13 +2552,27 @@ final class YOWM_Studio {
 			}
 		}
 
-		// Lesson podcast episode notes live in the post excerpt. Detach this hook
-		// while saving so wp_update_post doesn't trigger save_meta recursively.
-		if ( self::LESSON === $post->post_type && isset( $_POST['yowm_episode_notes'] ) ) {
-			$notes = sanitize_textarea_field( wp_unslash( $_POST['yowm_episode_notes'] ) );
-			if ( $notes !== (string) $post->post_excerpt ) {
+		// Lesson podcast episode notes (excerpt) and optional legacy body text
+		// update post columns directly. Detach save_meta so wp_update_post
+		// cannot trigger recursion.
+		if ( self::LESSON === $post->post_type ) {
+			$post_updates = array();
+			if ( isset( $_POST['yowm_episode_notes'] ) ) {
+				$notes = sanitize_textarea_field( wp_unslash( $_POST['yowm_episode_notes'] ) );
+				if ( $notes !== (string) $post->post_excerpt ) {
+					$post_updates['post_excerpt'] = $notes;
+				}
+			}
+			if ( isset( $_POST['yowm_legacy_body'] ) ) {
+				$legacy = wp_kses_post( wp_unslash( $_POST['yowm_legacy_body'] ) );
+				if ( $legacy !== (string) $post->post_content ) {
+					$post_updates['post_content'] = $legacy;
+				}
+			}
+			if ( $post_updates ) {
+				$post_updates['ID'] = $post_id;
 				remove_action( 'save_post', array( __CLASS__, 'save_meta' ), 10 );
-				wp_update_post( array( 'ID' => $post_id, 'post_excerpt' => $notes ) );
+				wp_update_post( $post_updates );
 				add_action( 'save_post', array( __CLASS__, 'save_meta' ), 10, 2 );
 			}
 		}
@@ -2710,43 +2589,12 @@ final class YOWM_Studio {
 		}
 
 		if ( self::COHORT === $post->post_type ) {
-			// WordPress's native post-password cookie remembers only one password.
-			// Migrate any value entered through Quick Edit, then clear it so the
-			// independent YOWM cohort-cookie system is the only gatekeeper.
-			if ( ! empty( $post->post_password ) ) {
-				if ( ! get_post_meta( $post_id, self::META_PASSWORD_HASH, true ) ) {
-					update_post_meta(
-						$post_id,
-						self::META_PASSWORD_HASH,
-						wp_hash_password( (string) $post->post_password )
-					);
-				}
-				remove_action( 'save_post', array( __CLASS__, 'save_meta' ), 10 );
-				wp_update_post( array( 'ID' => $post_id, 'post_password' => '' ) );
-				add_action( 'save_post', array( __CLASS__, 'save_meta' ), 10, 2 );
-			}
-
-			if ( ! empty( $_POST['yowm_remove_cohort_password'] ) ) {
-				delete_post_meta( $post_id, self::META_PASSWORD_HASH );
-			} elseif ( isset( $_POST['yowm_cohort_password'] ) && '' !== (string) $_POST['yowm_cohort_password'] ) {
-				update_post_meta(
-					$post_id,
-					self::META_PASSWORD_HASH,
-					wp_hash_password( (string) wp_unslash( $_POST['yowm_cohort_password'] ) )
-				);
-			}
-
 			if ( ! get_post_meta( $post_id, self::META_COHORT_YEAR, true ) ) {
 				if ( preg_match( '/\\b(20\\d{2})\\b/', $post->post_title, $matches ) ) {
 					update_post_meta( $post_id, self::META_COHORT_YEAR, absint( $matches[1] ) );
 				}
 			}
 
-			update_post_meta(
-				$post_id,
-				self::META_PODCAST_ENABLED,
-				! empty( $_POST['yowm_podcast_enabled'] ) ? 1 : 0
-			);
 			update_post_meta(
 				$post_id,
 				self::META_PODCAST_TITLE,
@@ -2775,13 +2623,6 @@ final class YOWM_Studio {
 					? absint( $_POST['yowm_podcast_artwork_id'] )
 					: 0
 			);
-
-			if (
-				! get_post_meta( $post_id, self::META_PODCAST_TOKEN, true )
-				|| ! empty( $_POST['yowm_regenerate_podcast_token'] )
-			) {
-				update_post_meta( $post_id, self::META_PODCAST_TOKEN, self::generate_podcast_token() );
-			}
 		}
 
 		if ( self::LESSON === $post->post_type ) {
@@ -2812,22 +2653,6 @@ final class YOWM_Studio {
 			$module_id = isset( $_POST['yowm_module_id'] ) ? absint( $_POST['yowm_module_id'] ) : 0;
 			if ( $module_id ) {
 				wp_set_object_terms( $post_id, array( $module_id ), self::MODULE, false );
-			}
-
-			$scope = isset( $_POST['yowm_lesson_scope'] )
-				? sanitize_key( wp_unslash( $_POST['yowm_lesson_scope'] ) )
-				: 'all';
-
-			$cohort_ids = 'specific' === $scope && isset( $_POST['yowm_lesson_cohorts'] )
-				? array_values( array_unique( array_filter( array_map( 'absint', (array) wp_unslash( $_POST['yowm_lesson_cohorts'] ) ) ) ) )
-				: array();
-
-			update_post_meta( $post_id, self::META_LESSON_COHORTS, $cohort_ids );
-
-			if ( $cohort_ids ) {
-				update_post_meta( $post_id, self::META_COHORT, (int) $cohort_ids[0] );
-			} else {
-				delete_post_meta( $post_id, self::META_COHORT );
 			}
 
 			$cohorts = get_posts(
@@ -2936,24 +2761,6 @@ final class YOWM_Studio {
 				delete_post_meta( $post_id, self::META_SUPPLEMENTAL );
 			}
 
-			// Deadlines and Details: one rich-text box per cohort, keyed by cohort
-			// ID. Blank cohorts are dropped so nothing renders for them.
-			$raw_deadlines = isset( $_POST['yowm_deadlines'] ) ? (array) $_POST['yowm_deadlines'] : array();
-			$deadlines = array();
-			foreach ( $raw_deadlines as $cid => $html ) {
-				$cid = absint( $cid );
-				if ( ! $cid ) continue;
-				$value = self::clean_richtext( wp_unslash( (string) $html ) );
-				if ( '' !== $value ) {
-					$deadlines[ $cid ] = $value;
-				}
-			}
-			if ( $deadlines ) {
-				update_post_meta( $post_id, self::META_DEADLINES, $deadlines );
-			} else {
-				delete_post_meta( $post_id, self::META_DEADLINES );
-			}
-
 			clean_object_term_cache( $post_id, self::LESSON );
 		}
 
@@ -3018,7 +2825,7 @@ final class YOWM_Studio {
 	}
 
 	public static function force_block_editor( bool $use_block_editor, string $post_type ): bool {
-		if ( in_array( $post_type, array( self::LESSON, self::RESOURCE ), true ) ) {
+		if ( self::RESOURCE === $post_type ) {
 			return true;
 		}
 
@@ -3026,7 +2833,7 @@ final class YOWM_Studio {
 	}
 
 	public static function force_block_editor_for_post( bool $use_block_editor, WP_Post $post ): bool {
-		if ( in_array( $post->post_type, array( self::LESSON, self::RESOURCE ), true ) ) {
+		if ( self::RESOURCE === $post->post_type ) {
 			return true;
 		}
 
@@ -3059,8 +2866,20 @@ final class YOWM_Studio {
 
 	public static function lesson_column_content( string $column, int $post_id ): void {
 		if ( 'yowm_cohort' === $column ) {
-			$cohort_id = (int) get_post_meta( $post_id, self::META_COHORT, true );
-			echo $cohort_id ? esc_html( get_the_title( $cohort_id ) ) : '—';
+			$ids = self::lecture_podcast_cohort_ids( $post_id );
+			if ( empty( $ids ) ) {
+				$ids = self::lesson_cohort_ids( $post_id );
+			}
+			$years = array();
+			foreach ( $ids as $cid ) {
+				$year = self::cohort_year( (int) $cid );
+				if ( $year ) {
+					$years[] = $year;
+				}
+			}
+			$years = array_values( array_unique( $years ) );
+			sort( $years );
+			echo $years ? esc_html( implode( ', ', $years ) ) : '—';
 		}
 		if ( 'yowm_module' === $column ) {
 			echo esc_html( self::lesson_module_name( $post_id ) );
@@ -3069,6 +2888,61 @@ final class YOWM_Studio {
 			$number = get_post_meta( $post_id, self::META_NUMBER, true );
 			echo $number ? esc_html( (string) $number ) : '—';
 		}
+	}
+
+	public static function module_add_order_field(): void {
+		?>
+		<div class="form-field">
+			<label for="yowm_module_order">Display order</label>
+			<input type="number" name="yowm_module_order" id="yowm_module_order" value="" placeholder="10">
+			<p class="description">Lower numbers appear first. Leave blank to use the default YOWM order (Mindset, Discovery, Drafting, Craft, Next Chapter).</p>
+		</div>
+		<?php
+	}
+
+	public static function module_edit_order_field( WP_Term $term ): void {
+		$saved   = get_term_meta( $term->term_id, self::META_MODULE_ORDER, true );
+		$default = self::module_sort_order( $term );
+		?>
+		<tr class="form-field">
+			<th scope="row"><label for="yowm_module_order">Display order</label></th>
+			<td>
+				<input type="number" name="yowm_module_order" id="yowm_module_order" value="<?php echo esc_attr( '' === $saved ? '' : (string) $saved ); ?>" placeholder="<?php echo esc_attr( (string) $default ); ?>">
+				<p class="description">Lower numbers appear first. Blank uses the built-in YOWM order (currently <?php echo esc_html( (string) $default ); ?>).</p>
+			</td>
+		</tr>
+		<?php
+	}
+
+	public static function save_module_order( int $term_id ): void {
+		if ( ! isset( $_POST['yowm_module_order'] ) ) {
+			return;
+		}
+		$raw = trim( (string) wp_unslash( $_POST['yowm_module_order'] ) );
+		if ( '' === $raw ) {
+			delete_term_meta( $term_id, self::META_MODULE_ORDER );
+		} else {
+			update_term_meta( $term_id, self::META_MODULE_ORDER, (int) $raw );
+		}
+	}
+
+	public static function module_columns( array $columns ): array {
+		$out = array();
+		foreach ( $columns as $key => $label ) {
+			$out[ $key ] = $label;
+			if ( 'name' === $key ) {
+				$out['yowm_module_order'] = 'Order';
+			}
+		}
+		return $out;
+	}
+
+	public static function module_column_content( string $content, string $column, int $term_id ): string {
+		if ( 'yowm_module_order' !== $column ) {
+			return $content;
+		}
+		$term = get_term( $term_id, self::MODULE );
+		return $term instanceof WP_Term ? esc_html( (string) self::module_sort_order( $term ) ) : '—';
 	}
 }
 
