@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.32.0
+
+- **Auto-generated cohort schedule.** Added a new **Schedule (auto)** Class Info item type. One Schedule item set to *All cohorts* automatically generates each cohort's full annual schedule from the 2nd Saturday in March (with an optional per-cohort start-date override on the Cohort screen), including all five modules, Saturday-submission scene critique dates, and Google Form submission instructions.
+- **Auto-linking lessons in the schedule.** As lessons are released for a cohort, their rows on the schedule automatically become clickable links straight to that cohort's lesson page (unreleased lessons show title and dates only).
+- **Per-cohort Google Form link + Workshop coordinator setting.** Added a *Scene critique Google Form URL* field on each Cohort screen (when blank, the schedule tells students submissions will be via Google Form and to check back for the link; once filled in, it shows a direct submission button). Added *Workshop coordinator* name/email in **Settings**.
+- **Admin holiday watch.** Automatically flags major US holidays (Easter, Memorial Day, Juneteenth, Independence Day, Labor Day, Halloween, Thanksgiving, Christmas) landing within two days of any live-session Saturday—shown on the Cohort edit screen and as an admin-only banner at the top of the schedule page (never visible to students, never shifts dates).
+- **Personal feed copy button.** Replaced "Test my personal feed in a new tab" on the Cohort edit screen with a **Copy my personal feed URL** button that copies straight to the clipboard for pasting into a podcast app.
+
 ## 0.31.0
 
 - **Removed the per-cohort "Deadlines and Details" box** from the Lesson editor and lesson pages (year-specific dates live in each cohort's Schedule instead). Stored values remain untouched in the database for safety.

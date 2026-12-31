@@ -3,7 +3,7 @@
  * Plugin Name: YOWM Classroom
  * Plugin URI:  https://lanidianerich.com/
  * Description: Cohorts, modules, lessons, resources, and private classroom pages for the Year of Writing Magically.
- * Version:     0.31.0
+ * Version:     0.32.0
  * Author:      Lani Diane Rich
  * Author URI:  https://lanidianerich.com/
  * Text Domain: yowm-studio
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'YOWM_STUDIO_VERSION', '0.31.0' );
+define( 'YOWM_STUDIO_VERSION', '0.32.0' );
 define( 'YOWM_STUDIO_FILE', __FILE__ );
 define( 'YOWM_STUDIO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'YOWM_STUDIO_URL', plugin_dir_url( __FILE__ ) );
@@ -50,6 +50,8 @@ final class YOWM_Studio {
 	const META_COHORT_YEAR     = '_yowm_cohort_year';
 	const META_START_DATE      = '_yowm_start_date';
 	const META_END_DATE        = '_yowm_end_date';
+	const META_SCHEDULE_START  = '_yowm_schedule_start_date';
+	const META_SUBMISSION_FORM_URL = '_yowm_submission_form_url';
 	const META_DISCORD_URL     = '_yowm_discord_url';
 	const META_QUICK_SHEET_URL = '_yowm_quick_sheet_url';
 	const META_ANNOUNCEMENT    = '_yowm_announcement';
@@ -70,6 +72,8 @@ final class YOWM_Studio {
 	const OPTION_HOME_TITLE    = 'yowm_studio_home_title';
 	const OPTION_HOME_INTRO    = 'yowm_studio_home_intro';
 	const OPTION_SIGNUP_URL    = 'yowm_studio_signup_url';
+	const OPTION_COORDINATOR_NAME  = 'yowm_studio_coordinator_name';
+	const OPTION_COORDINATOR_EMAIL = 'yowm_studio_coordinator_email';
 	const OPTION_VERSION       = 'yowm_studio_version';
 	const OPTION_LAST_FATAL    = 'yowm_studio_last_fatal';
 
@@ -1463,7 +1467,7 @@ final class YOWM_Studio {
 		$ids = self::resource_cohort_ids( $posts[0]->ID );
 		$allowed = empty( $ids ) || in_array( $cohort_id, $ids, true );
 
-		return $allowed && 'page' === self::resource_type( $posts[0]->ID ) ? $posts[0] : null;
+		return $allowed && in_array( self::resource_type( $posts[0]->ID ), array( 'page', 'schedule' ), true ) ? $posts[0] : null;
 	}
 
 	public static function lesson_module_name( int $lesson_id ): string {
@@ -1485,13 +1489,32 @@ final class YOWM_Studio {
 
 	public static function resource_type( int $resource_id ): string {
 		$type = (string) get_post_meta( $resource_id, self::META_RESOURCE_TYPE, true );
-		return in_array( $type, array( 'link', 'card', 'page', 'podcast' ), true ) ? $type : 'page';
+		return in_array( $type, array( 'link', 'card', 'page', 'podcast', 'schedule' ), true ) ? $type : 'page';
+	}
+
+	public static function resource_display_title( int $resource_id, int $year ): string {
+		$title = self::clean_title( $resource_id );
+		if ( 'schedule' === self::resource_type( $resource_id ) && $year && ! preg_match( '/\b20\d{2}\b/', $title ) ) {
+			return $year . ' ' . $title;
+		}
+		return $title;
+	}
+
+	public static function resource_display_summary( int $resource_id, int $cohort_id ): string {
+		if ( 'schedule' === self::resource_type( $resource_id ) ) {
+			$excerpt = trim( (string) get_post_field( 'post_excerpt', $resource_id ) );
+			if ( $excerpt ) {
+				return $excerpt;
+			}
+			return class_exists( 'YOWM_Schedule' ) ? YOWM_Schedule::summary_line( $cohort_id ) : '';
+		}
+		return self::resource_text( $resource_id );
 	}
 
 	public static function resource_url( int $resource_id, int $year ): string {
 		$url = trim( (string) get_post_meta( $resource_id, self::META_RESOURCE_URL, true ) );
 
-		if ( 'page' === self::resource_type( $resource_id ) ) {
+		if ( in_array( self::resource_type( $resource_id ), array( 'page', 'schedule' ), true ) ) {
 			return home_url( '/' . $year . '/resources/' . get_post_field( 'post_name', $resource_id ) . '/' );
 		}
 		if ( 'podcast' === self::resource_type( $resource_id ) ) {
@@ -2085,13 +2108,13 @@ final class YOWM_Studio {
 														<p class="description"><?php echo esc_html( self::resource_text( $resource->ID ) ); ?></p>
 													<?php endif; ?>
 												</td>
-												<td><?php echo esc_html( ucfirst( self::resource_type( $resource->ID ) ) ); ?></td>
+												<td><?php echo esc_html( 'schedule' === self::resource_type( $resource->ID ) ? 'Auto schedule' : ucfirst( self::resource_type( $resource->ID ) ) ); ?></td>
 												<td><?php echo esc_html( ucfirst( $resource->post_status ) ); ?></td>
 												<td class="yowm-resource-actions">
 													<a href="<?php echo esc_url( get_edit_post_link( $resource->ID ) ); ?>">Edit</a>
 													<span aria-hidden="true">·</span>
 													<a href="<?php echo esc_url( self::duplicate_resource_url( $resource->ID ) ); ?>">Duplicate</a>
-													<?php if ( 'publish' === $resource->post_status && 'page' === self::resource_type( $resource->ID ) ) : ?>
+													<?php if ( 'publish' === $resource->post_status && in_array( self::resource_type( $resource->ID ), array( 'page', 'schedule' ), true ) ) : ?>
 														<span aria-hidden="true">·</span>
 														<a href="<?php echo esc_url( get_permalink( $resource->ID ) ); ?>">View</a>
 													<?php endif; ?>
@@ -2133,6 +2156,13 @@ final class YOWM_Studio {
 					<p class="description">Linked from the classroom 404 page ("Learn about the class").</p>
 				</section>
 
+				<section class="yowm-note">
+					<h2>Workshop coordinator</h2>
+					<?php self::field( 'text', 'yowm_coordinator_name', 'Coordinator name', get_option( self::OPTION_COORDINATOR_NAME, 'Crystal Williams' ), 'Crystal Williams' ); ?>
+					<?php self::field( 'email', 'yowm_coordinator_email', 'Coordinator email', get_option( self::OPTION_COORDINATOR_EMAIL, 'crystalswilliams02@gmail.com' ), 'crystalswilliams02@gmail.com' ); ?>
+					<p class="description">Used on auto-generated cohort schedules (for scene critique distribution notes).</p>
+				</section>
+
 				<?php submit_button( 'Save YOWM Classroom settings' ); ?>
 			</form>
 		</div>
@@ -2156,6 +2186,14 @@ final class YOWM_Studio {
 			self::OPTION_SIGNUP_URL,
 			isset( $_POST['yowm_signup_url'] ) ? esc_url_raw( wp_unslash( $_POST['yowm_signup_url'] ) ) : ''
 		);
+		update_option(
+			self::OPTION_COORDINATOR_NAME,
+			isset( $_POST['yowm_coordinator_name'] ) ? sanitize_text_field( wp_unslash( $_POST['yowm_coordinator_name'] ) ) : ''
+		);
+		update_option(
+			self::OPTION_COORDINATOR_EMAIL,
+			isset( $_POST['yowm_coordinator_email'] ) ? sanitize_email( wp_unslash( $_POST['yowm_coordinator_email'] ) ) : ''
+		);
 
 		wp_safe_redirect( admin_url( 'admin.php?page=yowm-studio-settings&settings-updated=1' ) );
 		exit;
@@ -2177,6 +2215,10 @@ final class YOWM_Studio {
 		self::field( 'number', 'yowm_cohort_year', 'Year', get_post_meta( $post->ID, self::META_COHORT_YEAR, true ), '2027' );
 		self::field( 'date', 'yowm_start_date', 'Start date', get_post_meta( $post->ID, self::META_START_DATE, true ) );
 		self::field( 'date', 'yowm_end_date', 'End date', get_post_meta( $post->ID, self::META_END_DATE, true ) );
+		self::field( 'date', 'yowm_schedule_start_date', 'Auto-schedule start override (optional Saturday)', get_post_meta( $post->ID, self::META_SCHEDULE_START, true ) );
+		echo '<p class="description" style="margin-top:-8px">Leave blank to use the standard 2nd Saturday in March for this cohort\'s year. Set a date only if this year starts on a different Saturday.</p>';
+		self::field( 'url', 'yowm_submission_form_url', 'Scene critique Google Form URL', get_post_meta( $post->ID, self::META_SUBMISSION_FORM_URL, true ), 'https://docs.google.com/forms/…' );
+		echo '<p class="description" style="margin-top:-8px">Add Crystal\'s Google Form link here once it\'s ready. When blank, the schedule tells students submissions will be via Google Form and to check back for the link.</p>';
 		self::textarea( 'yowm_announcement', 'Current announcement', get_post_meta( $post->ID, self::META_ANNOUNCEMENT, true ) );
 		echo '<div class="yowm-note"><h3>Student access</h3>';
 		echo '<p>Classroom access is now managed with individual, invite-only student accounts.</p>';
@@ -2214,9 +2256,13 @@ final class YOWM_Studio {
 		echo '</div>';
 
 		if ( $my_feed_url ) {
-			echo '<p><a class="button" href="' . esc_url( $my_feed_url ) . '" target="_blank" rel="noopener noreferrer">Test my personal feed in a new tab</a></p>';
+			echo '<p><button type="button" class="button" data-yowm-copy-url="' . esc_url( $my_feed_url ) . '">Copy my personal feed URL</button></p>';
 		}
 		echo '</div>';
+
+		if ( class_exists( 'YOWM_Schedule' ) ) {
+			YOWM_Schedule::render_admin_preview( $post->ID );
+		}
 	}
 
 	public static function lesson_box( WP_Post $post ): void {
@@ -2456,7 +2502,11 @@ final class YOWM_Studio {
 			</label>
 			<label>
 				<input type="radio" name="yowm_resource_type" value="page" <?php checked( $type, 'page' ); ?>>
-				<span><strong>Page</strong><small>Schedule, class ethos, confidentiality, detailed instructions</small></span>
+				<span><strong>Page</strong><small>Class ethos, confidentiality, detailed instructions</small></span>
+			</label>
+			<label>
+				<input type="radio" name="yowm_resource_type" value="schedule" <?php checked( $type, 'schedule' ); ?>>
+				<span><strong>Schedule (auto)</strong><small>Auto-generated yearly schedule, live links, critique dates</small></span>
 			</label>
 		</div>
 
@@ -2480,6 +2530,10 @@ final class YOWM_Studio {
 
 		<div data-yowm-resource-panel="page">
 			<p class="description">Write the full resource in the main WordPress editor. The cohort card opens its own readable page.</p>
+		</div>
+
+		<div data-yowm-resource-panel="schedule">
+			<p class="description">Creates one reusable Schedule item for all cohorts. Each cohort automatically calculates its own dates from the 2nd Saturday in March (or that cohort's start override), links released lessons as they drop, and includes the scene critique timeline. Optional intro notes can be added in the main editor above, or leave the editor blank.</p>
 		</div>
 
 		<hr>
@@ -2534,11 +2588,13 @@ final class YOWM_Studio {
 		}
 
 		$fields = array(
-			'yowm_cohort_year'     => array( self::META_COHORT_YEAR, 'absint' ),
-			'yowm_start_date'      => array( self::META_START_DATE, 'sanitize_text_field' ),
-			'yowm_end_date'        => array( self::META_END_DATE, 'sanitize_text_field' ),
-			'yowm_announcement'    => array( self::META_ANNOUNCEMENT, 'sanitize_textarea_field' ),
-			'yowm_lesson_number'   => array( self::META_NUMBER, 'sanitize_text_field' ),
+			'yowm_cohort_year'          => array( self::META_COHORT_YEAR, 'absint' ),
+			'yowm_start_date'           => array( self::META_START_DATE, 'sanitize_text_field' ),
+			'yowm_end_date'             => array( self::META_END_DATE, 'sanitize_text_field' ),
+			'yowm_schedule_start_date'  => array( self::META_SCHEDULE_START, 'sanitize_text_field' ),
+			'yowm_submission_form_url'  => array( self::META_SUBMISSION_FORM_URL, 'esc_url_raw' ),
+			'yowm_announcement'         => array( self::META_ANNOUNCEMENT, 'sanitize_textarea_field' ),
+			'yowm_lesson_number'        => array( self::META_NUMBER, 'sanitize_text_field' ),
 		);
 
 		foreach ( $fields as $input => $settings ) {
@@ -2768,7 +2824,7 @@ final class YOWM_Studio {
 			$type = isset( $_POST['yowm_resource_type'] )
 				? sanitize_key( wp_unslash( $_POST['yowm_resource_type'] ) )
 				: 'page';
-			$type = in_array( $type, array( 'link', 'card', 'page', 'podcast' ), true ) ? $type : 'page';
+			$type = in_array( $type, array( 'link', 'card', 'page', 'podcast', 'schedule' ), true ) ? $type : 'page';
 			update_post_meta( $post_id, self::META_RESOURCE_TYPE, $type );
 
 			$url_input = 'card' === $type ? 'yowm_resource_card_url' : 'yowm_resource_url';
@@ -2950,6 +3006,7 @@ register_activation_hook( __FILE__, array( 'YOWM_Studio', 'activate' ) );
 register_deactivation_hook( __FILE__, array( 'YOWM_Studio', 'deactivate' ) );
 require_once YOWM_STUDIO_DIR . 'student-access.php';
 require_once YOWM_STUDIO_DIR . 'admin-simplify.php';
+require_once YOWM_STUDIO_DIR . 'schedule.php';
 YOWM_Student_Access::init();
 YOWM_Admin_Simplify::init();
 YOWM_Studio::init();

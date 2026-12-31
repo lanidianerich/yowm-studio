@@ -18,7 +18,7 @@ $content = array_values(
 	array_filter(
 		$resources,
 		static fn( WP_Post $r ): bool =>
-			in_array( YOWM_Studio::resource_type( $r->ID ), array( 'card', 'page' ), true )
+			in_array( YOWM_Studio::resource_type( $r->ID ), array( 'card', 'page', 'schedule' ), true )
 	)
 );
 $count = count( $content );
@@ -50,10 +50,11 @@ $count = count( $content );
 								</div>
 							</div>
 						<?php else : ?>
+							<?php $summary = YOWM_Studio::resource_display_summary( $resource->ID, $cohort->ID ); ?>
 							<a class="yowm-resource-card yowm-resource-page <?php echo esc_attr( $item_class ); ?>" href="<?php echo esc_url( YOWM_Studio::resource_url( $resource->ID, $year ) ); ?>">
-								<strong><?php echo esc_html( YOWM_Studio::clean_title( $resource->ID ) ); ?></strong>
-								<?php if ( YOWM_Studio::resource_text( $resource->ID ) ) : ?>
-									<small><?php echo esc_html( YOWM_Studio::resource_text( $resource->ID ) ); ?></small>
+								<strong><?php echo esc_html( YOWM_Studio::resource_display_title( $resource->ID, $year ) ); ?></strong>
+								<?php if ( $summary ) : ?>
+									<small><?php echo esc_html( $summary ); ?></small>
 								<?php endif; ?>
 							</a>
 						<?php endif; ?>

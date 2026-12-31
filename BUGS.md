@@ -10,10 +10,9 @@ Running list of issues found during beta. Tackled in batches, not one at a time.
 
 ## Open bugs
 
-_None open — #7–#11 shipped in 0.31.0 (2026-12-31)._
+_None open — #7–#11 shipped in 0.31.0, automated schedule & copy button shipped in 0.32.0 (2026-12-31)._
 
 ## Parking lot (deliberately deferred — do NOT build now)
-- **Auto-generate the cohort schedule.** _Target: the Dec/Jan 2026→2027 between-classes window, not before._ Today the schedule is a hand-built "at a glance" resource Lani assigns per cohort. The pattern is fixed each year: **first lecture posts the 2nd Sunday in March, then runs on the standard pattern.** Elegant approach: generate the schedule from data the plugin already holds — each lesson's per-cohort release date — so the schedule box builds itself. Nice-to-have, low priority. _[parked 2026-09-17]_
 - **In-house discussion / Discord replacement.** Tempting, explicitly deferred. Building discussion is a whole second product (threading, notifications, moderation, spam, mobile) + an ongoing moderation burden, and it isn't YOWM's core value (lessons + gating + private podcasts is). Discord already does it well and students know it. Revisit ONLY if beta students report Discord genuinely failing them — and even then the answer is a purpose-built tool (Discourse / bbPress / Circle), never a from-scratch build inside YOWM Studio. _[parked 2026-08-06]_
 
 ## Fixed
@@ -28,3 +27,4 @@ _None open — #7–#11 shipped in 0.31.0 (2026-12-31)._
 - **#9 Module curriculum order + Past Lessons / Next-link fixes** — added `_yowm_module_order` term meta with built-in YOWM order (Mindset → Discovery → Drafting → Craft → Next Chapter), filtered student Previous/Next lesson links to released lessons only (no more unreleased title leaks or 404s), and fixed Past Lessons to list modules and lessons in ascending order. _Shipped 0.31.0, 2026-12-31._
 - **#10 Existing lecture version rename live-sync** — added `data-yowm-version-option` to server-rendered cohort dropdown options and cleaned duplicate JS listener. _Shipped 0.31.0, 2026-12-31._
 - **#11 Pre-0.12.0 cruft sweep** — removed dead shared-password cookie/diagnostic code, fixed stale Dashboard copy, and removed unused Settings fields (`Homepage title` / `Homepage introduction`). _Shipped 0.31.0, 2026-12-31._
+- **#12 Automated cohort schedule, holiday watch, and feed copy button** — added `schedule.php` (`YOWM_Schedule`) and the `schedule` Class Info type; calculates annual module dates and Saturday-submission critique timelines from the 2nd Saturday in March (with per-cohort override), auto-links released lessons, supports per-cohort Google Form URL and Settings coordinator info, flags major US holidays within ±2 days of live sessions for admins only, and replaced Cohort "Test my personal feed" with a clipboard Copy button. _Shipped 0.32.0, 2026-12-31._

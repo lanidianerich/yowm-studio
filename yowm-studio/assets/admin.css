@@ -704,3 +704,33 @@ body.post-type-yowm_resource .interface-interface-skeleton__content {
   color: #b32d2e;
   text-decoration: none;
 }
+
+/* 0.32.0: cohort schedule preview & holiday watch */
+.yowm-schedule-preview {
+  border-left: 5px solid #4a4063;
+}
+.yowm-schedule-summary-list {
+  margin: 10px 0 14px 18px;
+  list-style: disc;
+}
+.yowm-schedule-summary-list li {
+  margin: 4px 0;
+}
+.yowm-holiday-watch {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid #d4a442;
+  border-left: 4px solid #d4a442;
+  border-radius: 8px;
+  background: #fff9e6;
+}
+.yowm-holiday-watch p {
+  margin: 0 0 6px;
+}
+.yowm-holiday-watch ul {
+  margin: 0 0 0 18px;
+  list-style: disc;
+}
+.yowm-holiday-watch li {
+  margin: 3px 0;
+}
